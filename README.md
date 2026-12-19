@@ -1,35 +1,53 @@
-# 媒体账户保险箱
+# Media POPUP
 
-一个只有 popup 界面的 Chromium 浏览器扩展。保存媒体账户、登录账号、密码和登录页；也可保存 MCP 服务地址、API Key 和备注，并复制通用 AI 客户端配置。点击“登录”后，插件会逐站请求权限、打开登录页并尝试填写和提交。
+**Your media accounts and MCP connections, one click away.**
 
-## 安装
+Media POPUP is a small, open-source browser extension for people who manage multiple publishing, social, and AI tool accounts. Keep website links, sign-in details, and MCP API keys together in an encrypted local vault. Open it from the toolbar whenever you need it.
 
-1. 打开 Chrome 或 Edge 的扩展管理页，开启“开发者模式”。
-2. 选择“加载已解压的扩展程序”，选中本文件夹 `media-vault-popup`。
-3. 点击工具栏图标，创建至少 9 个字符的主密码，然后添加账户。
+> **Try it:** This is an early release. If the workflow helps you—or a site behaves differently than expected—[open an issue](https://github.com/SynboTech/Media-POPUP/issues). Your feedback will shape the next version.
 
-需要 Chrome / Edge 111 及以上版本。
+## What you can do
 
-## 使用
+- **Find accounts quickly.** Search by site or account, use `/` to jump to search, and press `Enter` when one result remains.
+- **Keep useful context.** Save a login URL and notes alongside each account.
+- **Sign in with fewer steps.** For supported single-page forms, request access to that site, open its login page, and let the extension attempt to fill and submit. You remain in control of the browser permission.
+- **Connect AI tools.** Store an HTTPS MCP endpoint and API key, then copy a `mcpServers` configuration with either a Bearer token or an `X-API-Key` header.
+- **Manage access.** Review and revoke previously granted website permissions in Settings.
 
-- `/` 聚焦搜索；搜索只剩一条结果时按 `Enter` 直接登录（或复制 MCP 配置）；`Esc` 返回 / 清空搜索。
-- 点击账户名称可展开登录页、备注，并进入编辑。
-- 添加网站账户时可用骰子按钮生成 20 位随机密码。
-- 右上角齿轮进入设置：查看并撤销已授权网站、更改主密码。
-- 闲置 5 分钟或关闭 popup 后自动锁定。
+## Install and try it
 
-## 安全与适用范围
+Requires **Chrome or Edge 111+**. This development build is installed from source; it is not currently distributed through an extension store.
 
-- 账户数据只保存在浏览器本机 `chrome.storage.local`，使用主密码经 PBKDF2-SHA-256（600,000 次）派生 AES-256-GCM 密钥后加密；KDF 参数作为附加认证数据（AAD）参与加密，篡改会导致解密失败。主密码与明文密码不写入存储。
-- 每次打开 popup 都要重新解锁；忘记主密码无法恢复已保存账户。1.2.0 的旧数据在首次解锁后自动升级为新格式。
-- 扩展只申请 `storage`、`scripting` 两项必需权限，不读取你的其他标签页。网站权限只在点击“登录”时按需申请，可在设置中随时撤销。
-- 自动填写只在登录页主框架、与保存网址同源、页面上恰好有一个可见密码框时进行；只有当表单提交目标仍是同一网站时才自动提交，否则只填写不提交。
-- 网站的多步骤登录、验证码、双重验证、SSO 或特殊表单可能需要手动完成。
-- “复制密码 / Key / 配置”会把明文放入系统剪贴板，扩展不会自动清除，使用后建议覆盖剪贴板。请只保存你信任的 HTTPS 登录页。
-- 本扩展未使用云同步，也没有账户恢复或跨设备迁移功能。
+1. Download this repository and extract it, or clone it with `git clone https://github.com/SynboTech/Media-POPUP.git`.
+2. Open `chrome://extensions` in Chrome or `edge://extensions` in Edge.
+3. Turn on **Developer mode**, select **Load unpacked**, and choose the repository folder containing `manifest.json`.
+4. Pin **Media POPUP** to your toolbar, open it, and create a master password of at least nine characters.
+5. Add a website account or an MCP service and try the search, copy, and open actions.
 
-安装目录中的文件是可读源码；不要将含有真实账户资料的浏览器用户数据目录分享给他人。
+## Everyday use
 
-## MCP 服务
+- Open an account card to see its URL and notes, or edit its saved details.
+- Use the password generator when creating a website account. It generates a 20-character password.
+- Press `/` to focus search. Press `Esc` to clear search or return to the account list.
+- Open **Settings** to change your master password or revoke a site's access.
+- The popup locks when closed or after five minutes of inactivity.
 
-添加时选择“MCP 服务”，填写服务名称、HTTPS 服务地址和 API Key。列表中可复制地址、Key 或通用 `mcpServers` JSON 配置（支持 `Authorization: Bearer` 或 `X-API-Key` 请求头）。不同 AI 客户端的配置格式可能不同，粘贴前请核对客户端文档。
+## Privacy and security
+
+Your account data stays in this browser profile in `chrome.storage.local`. The vault is encrypted with AES-256-GCM using a key derived from your master password with PBKDF2-SHA-256 (600,000 iterations). The master password and plaintext account passwords are not written to extension storage. The extension has no cloud sync or analytics service.
+
+Website access is requested only when you choose a site's login action, and you can revoke it later. Autofill runs in the page's main frame only when the origin matches the saved URL and exactly one visible password field is found. It submits only when the form target remains on that origin.
+
+**Keep your master password safe:** there is no recovery mechanism. Copying a password, API key, or MCP configuration puts the secret on your system clipboard; the extension does not clear the clipboard afterward. Do not share your browser profile or a copied configuration containing a real key.
+
+## Current limits
+
+Login flows vary by site. Multi-step login, email codes, CAPTCHA, two-factor authentication, SSO, and wallet login may still need to be completed manually. MCP clients also differ in their configuration format, so check your client's documentation before pasting the generated JSON.
+
+## Feedback and contributions
+
+Found a broken login flow, a confusing screen, or an MCP client that needs a different config format? [Open an issue](https://github.com/SynboTech/Media-POPUP/issues) with the site or client name and the steps to reproduce. **Never include passwords, API keys, or exported browser data in an issue.** Pull requests are welcome.
+
+## License
+
+No license has been added yet. Until one is added, please ask the repository owner before redistributing modified versions.
