@@ -1,0 +1,7 @@
+.DS_Store
+_backup_*/
+*.zip
+*.crx
+*.pem
+.env
+.env.*
