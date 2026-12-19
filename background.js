@@ -9,17 +9,17 @@ chrome.runtime.onMessage.addListener((message, sender, reply) => {
   if (message?.type !== 'LOGIN') return;
   startLogin(message.entry).then(
     () => reply({ ok: true }),
-    error => reply({ ok: false, error: error.message || '无法打开登录页' })
+    error => reply({ ok: false, error: error.message || 'E_OPEN_FAILED' })
   );
   return true;
 });
 
 async function startLogin(entry) {
   const { url, username, password } = entry || {};
-  if (typeof url !== 'string' || typeof username !== 'string' || typeof password !== 'string') throw Error('登录资料无效');
+  if (typeof url !== 'string' || typeof username !== 'string' || typeof password !== 'string') throw Error('E_BAD_ENTRY');
   const target = new URL(url);
-  if (target.protocol !== 'https:' || target.username || target.password || !username || !password) throw Error('登录资料无效');
-  if (!await chrome.permissions.contains({ origins: [`${target.origin}/*`] })) throw Error('网站尚未授权');
+  if (target.protocol !== 'https:' || target.username || target.password || !username || !password) throw Error('E_BAD_ENTRY');
+  if (!await chrome.permissions.contains({ origins: [`${target.origin}/*`] })) throw Error('E_NOT_GRANTED');
 
   const tab = await chrome.tabs.create({ url: target.href, active: false });
   let done = false;

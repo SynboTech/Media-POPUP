@@ -29,12 +29,13 @@ Requires **Chrome or Edge 111+**. This development build is installed from sourc
 - Open an account card to see its URL and notes, or edit its saved details.
 - Use the password generator when creating a website account. It generates a 20-character password.
 - Press `/` to focus search. Press `Esc` to clear search or return to the account list.
-- Open **Settings** to change your master password or revoke a site's access.
-- The popup locks when closed or after five minutes of inactivity.
+- Open **Settings** to change your master password, review or revoke site access, set the auto-lock time (1, 5, 15 or 30 minutes), or pick a language and appearance. Each of these opens on its own page.
+- Use the buttons at the top right to switch the language (Simplified Chinese, Traditional Chinese or English; it follows your browser language by default) or to switch between **Classic Light** and **Classic Black**.
+- The popup locks when closed or after the auto-lock time (five minutes by default).
 
 ## Privacy and security
 
-Your account data stays in this browser profile in `chrome.storage.local`. The vault is encrypted with AES-256-GCM using a key derived from your master password with PBKDF2-SHA-256 (600,000 iterations). The master password and plaintext account passwords are not written to extension storage. The extension has no cloud sync or analytics service.
+Your account data stays in this browser profile in `chrome.storage.local`. The vault is encrypted with AES-256-GCM using a key derived from your master password with Argon2id (64 MiB memory, 3 passes, 4 lanes). The key-derivation settings are authenticated together with the data, so tampering with them makes decryption fail. Vaults created by earlier versions (PBKDF2-SHA-256) are upgraded automatically the next time you unlock; the new vault is verified before the old one is replaced. The vault uses only symmetric cryptography, which is not affected by Shor's algorithm; your master password remains the most important protection. The master password and plaintext account passwords are not written to extension storage. The extension has no cloud sync or analytics service.
 
 Website access is requested only when you choose a site's login action, and you can revoke it later. Autofill runs in the page's main frame only when the origin matches the saved URL and exactly one visible password field is found. It submits only when the form target remains on that origin.
 
@@ -47,6 +48,10 @@ Login flows vary by site. Multi-step login, email codes, CAPTCHA, two-factor aut
 ## Feedback and contributions
 
 Found a broken login flow, a confusing screen, or an MCP client that needs a different config format? [Open an issue](https://github.com/SynboTech/Media-POPUP/issues) with the site or client name and the steps to reproduce. **Never include passwords, API keys, or exported browser data in an issue.** Pull requests are welcome.
+
+## Third-party code
+
+`vendor/hash-wasm-argon2.umd.min.js` is the Argon2 build of [hash-wasm](https://github.com/Daninet/hash-wasm) 4.13.0 by Dani Biró, used under the MIT License (see `vendor/hash-wasm-LICENSE.txt`). It runs as WebAssembly, which is why the extension's content security policy includes `'wasm-unsafe-eval'`.
 
 ## License
 

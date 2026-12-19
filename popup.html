@@ -3,12 +3,11 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="color-scheme" content="light dark">
-  <title>媒体账户保险箱</title>
+  <title>Media POPUP</title>
+  <script src="theme-init.js"></script>
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
-  <!-- 图标集 -->
   <svg width="0" height="0" style="position:absolute" aria-hidden="true">
     <symbol id="i-lock" viewBox="0 0 24 24"><rect x="4.5" y="10.5" width="15" height="10" rx="2.5"/><path d="M8 10.5V7.5a4 4 0 0 1 8 0v3"/></symbol>
     <symbol id="i-gear" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></symbol>
@@ -18,9 +17,7 @@
     <symbol id="i-user" viewBox="0 0 24 24"><circle cx="12" cy="8.5" r="3.5"/><path d="M5 20a7 7 0 0 1 14 0"/></symbol>
     <symbol id="i-key" viewBox="0 0 24 24"><circle cx="8" cy="15" r="4"/><path d="m11 12 8.5-8.5M16 7l2.5 2.5M14 9l2 2"/></symbol>
     <symbol id="i-link" viewBox="0 0 24 24"><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1"/><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/></symbol>
-    <symbol id="i-edit" viewBox="0 0 24 24"><path d="M4 20h4L19 9a2.8 2.8 0 0 0-4-4L4 16v4z"/><path d="m13.5 6.5 4 4"/></symbol>
     <symbol id="i-arrow" viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6"/></symbol>
-    <symbol id="i-copy" viewBox="0 0 24 24"><rect x="8.5" y="8.5" width="11" height="11" rx="2.5"/><path d="M15.5 8.5V6.5a2 2 0 0 0-2-2h-7a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h2"/></symbol>
     <symbol id="i-eye" viewBox="0 0 24 24"><path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z"/><circle cx="12" cy="12" r="2.8"/></symbol>
     <symbol id="i-eye-off" viewBox="0 0 24 24"><path d="M3 3l18 18M10.6 6a9.7 9.7 0 0 1 1.4-.1c6 0 9.5 6.1 9.5 6.1a17 17 0 0 1-2.6 3.4M6.6 6.7A16.6 16.6 0 0 0 2.5 12s3.5 6.5 9.5 6.5a9 9 0 0 0 4.6-1.2"/><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2"/></symbol>
     <symbol id="i-dice" viewBox="0 0 24 24"><path d="M20 11a8 8 0 0 0-14.9-4M4 13a8 8 0 0 0 14.9 4"/><path d="M4 4v4h4M20 20v-4h-4"/></symbol>
@@ -30,6 +27,12 @@
     <symbol id="i-globe" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.5 2.6 3.8 5.6 3.8 9s-1.3 6.4-3.8 9c-2.5-2.6-3.8-5.6-3.8-9S9.5 5.6 12 3z"/></symbol>
     <symbol id="i-trash" viewBox="0 0 24 24"><path d="M4.5 7h15M9.5 7V4.5h5V7M6.5 7l1 13h9l1-13"/></symbol>
     <symbol id="i-chevron" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></symbol>
+    <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2.5v2M12 19.5v2M4.6 4.6l1.4 1.4M18 18l1.4 1.4M2.5 12h2M19.5 12h2M4.6 19.4 6 18M18 6l1.4-1.4"/></symbol>
+    <symbol id="i-moon" viewBox="0 0 24 24"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/></symbol>
+    <symbol id="i-lang" viewBox="0 0 24 24"><path d="M3.5 5.5h9M8 3.5v2M10.5 5.5c-.8 3.6-3 6.4-6.5 8M6 8.5c1 2 2.6 3.6 4.8 4.6"/><path d="m12.5 20.5 4-9 4 9M14 17.5h5"/></symbol>
+    <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></symbol>
+    <symbol id="i-contrast" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 3.5v17a8.5 8.5 0 0 0 0-17z" fill="currentColor" stroke="none"/></symbol>
+    <symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 11v5.5M12 7.8v.01"/></symbol>
   </svg>
 
   <main class="app">
@@ -37,166 +40,226 @@
       <div class="brand">
         <img class="brand-icon" src="icons/icon48.png" alt="">
         <div class="brand-text">
-          <strong>媒体账户保险箱</strong>
-          <span id="status" class="status" data-state="locked"><i></i><span id="statusText">已锁定</span></span>
+          <strong data-i18n="appName"></strong>
+          <span id="status" class="status" data-state="locked"><i></i><span id="statusText"></span></span>
         </div>
       </div>
       <div class="top-actions">
-        <button id="settingsBtn" class="icon-btn hidden" type="button" title="设置" aria-label="设置"><svg><use href="#i-gear"/></svg></button>
-        <button id="lockBtn" class="icon-btn hidden" type="button" title="立即锁定" aria-label="立即锁定"><svg><use href="#i-lock"/></svg></button>
+        <div class="menu-wrap">
+          <button id="langBtn" class="icon-btn lang-btn" type="button" aria-haspopup="menu" aria-expanded="false" data-i18n-title="language" data-i18n-aria="language"><svg><use href="#i-lang"/></svg><span id="langCode"></span></button>
+          <div id="langMenu" class="menu hidden" role="menu"></div>
+        </div>
+        <button id="themeBtn" class="icon-btn" type="button" data-i18n-title="toggleTheme" data-i18n-aria="toggleTheme"><svg><use id="themeIcon" href="#i-moon"/></svg></button>
+        <span id="topDivider" class="top-divider hidden"></span>
+        <button id="settingsBtn" class="icon-btn hidden" type="button" data-i18n-title="settings" data-i18n-aria="settings"><svg><use href="#i-gear"/></svg></button>
+        <button id="lockBtn" class="icon-btn hidden" type="button" data-i18n-title="lockNow" data-i18n-aria="lockNow"><svg><use href="#i-lock"/></svg></button>
       </div>
     </header>
 
     <!-- 首次创建 -->
     <section id="setupView" class="view gate hidden">
       <div class="gate-mark"><svg><use href="#i-shield"/></svg></div>
-      <h1 class="gate-title">建一个只属于你的保险箱</h1>
-      <p class="gate-sub">账户密码和 MCP 密钥都用主密码在本机加密，不上传、不同步。主密码遗失后无法找回。</p>
+      <h1 class="gate-title" data-i18n="setupTitle"></h1>
+      <p class="gate-sub" data-i18n="setupSub"></p>
       <form id="setupForm" class="stack" novalidate>
         <div class="field">
-          <label for="newMaster">主密码</label>
+          <label for="newMaster" data-i18n="masterPassword"></label>
           <div class="input-wrap">
-            <input id="newMaster" type="password" minlength="9" autocomplete="new-password" required placeholder="至少 9 个字符，建议用一句话">
-            <button class="reveal" type="button" data-reveal="newMaster" aria-label="显示主密码"><svg><use href="#i-eye"/></svg></button>
+            <input id="newMaster" type="password" minlength="9" autocomplete="new-password" required data-i18n-ph="masterPhNew">
+            <button class="reveal" type="button" data-reveal="newMaster" data-i18n-aria="show"><svg><use href="#i-eye"/></svg></button>
           </div>
           <div class="meter" id="setupMeter" data-level="0"><span></span><span></span><span></span><span></span></div>
-          <p class="help" id="setupMeterText">长度越长越安全，可混合大小写、数字和符号。</p>
+          <p class="help" id="setupMeterText" data-i18n="meterHint"></p>
         </div>
         <div class="field">
-          <label for="confirmMaster">再次输入</label>
+          <label for="confirmMaster" data-i18n="confirmAgain"></label>
           <input id="confirmMaster" type="password" autocomplete="new-password" required>
           <p class="help" id="confirmHelp"></p>
         </div>
-        <button class="btn primary block" type="submit"><span>创建保险箱</span><svg><use href="#i-arrow"/></svg></button>
+        <button class="btn primary block" type="submit"><span data-i18n="createVault"></span><svg><use href="#i-arrow"/></svg></button>
       </form>
     </section>
 
     <!-- 解锁 -->
     <section id="unlockView" class="view gate hidden">
       <div class="gate-mark"><svg><use href="#i-lock"/></svg></div>
-      <h1 class="gate-title">欢迎回来</h1>
-      <p class="gate-sub">输入主密码解锁。关闭此窗口后会自动重新上锁。</p>
+      <h1 class="gate-title" data-i18n="welcome"></h1>
+      <p class="gate-sub" data-i18n="unlockSub"></p>
       <form id="unlockForm" class="stack" novalidate>
         <div class="field">
-          <label for="master" class="sr-only">主密码</label>
+          <label for="master" class="sr-only" data-i18n="masterPassword"></label>
           <div class="input-wrap">
-            <input id="master" type="password" autocomplete="current-password" required placeholder="主密码" autofocus>
-            <button class="reveal" type="button" data-reveal="master" aria-label="显示主密码"><svg><use href="#i-eye"/></svg></button>
+            <input id="master" type="password" autocomplete="current-password" required data-i18n-ph="masterPassword" autofocus>
+            <button class="reveal" type="button" data-reveal="master" data-i18n-aria="show"><svg><use href="#i-eye"/></svg></button>
           </div>
           <p class="help error" id="unlockError"></p>
         </div>
-        <button id="unlockBtn" class="btn primary block" type="submit"><span>解锁</span><svg><use href="#i-arrow"/></svg></button>
+        <button id="unlockBtn" class="btn primary block" type="submit"><span data-i18n="unlock"></span><svg><use href="#i-arrow"/></svg></button>
       </form>
     </section>
 
-    <!-- 账户列表 -->
+    <!-- 一级：账户列表 -->
     <section id="vaultView" class="view hidden">
       <div class="search-row">
         <label class="search">
           <svg><use href="#i-search"/></svg>
-          <input id="search" type="search" placeholder="搜索名称、账号、备注" aria-label="搜索账户" autocomplete="off">
+          <input id="search" type="search" data-i18n-ph="searchPh" data-i18n-aria="searchPh" autocomplete="off">
           <kbd>/</kbd>
         </label>
-        <button id="addBtn" class="btn primary square" type="button" title="添加账户" aria-label="添加账户"><svg><use href="#i-plus"/></svg></button>
+        <button id="addBtn" class="btn primary square" type="button" data-i18n-title="addAccount" data-i18n-aria="addAccount"><svg><use href="#i-plus"/></svg></button>
       </div>
-      <div class="tabs" role="tablist" aria-label="分类">
-        <button type="button" role="tab" data-filter="all" aria-selected="true">全部 <b id="cAll">0</b></button>
-        <button type="button" role="tab" data-filter="site" aria-selected="false">网站账户 <b id="cSite">0</b></button>
-        <button type="button" role="tab" data-filter="mcp" aria-selected="false">MCP 服务 <b id="cMcp">0</b></button>
+      <div class="tabs" role="tablist">
+        <button type="button" role="tab" data-filter="all" aria-selected="true"><span data-i18n="tabAll"></span> <b id="cAll">0</b></button>
+        <button type="button" role="tab" data-filter="site" aria-selected="false"><span data-i18n="tabSite"></span> <b id="cSite">0</b></button>
+        <button type="button" role="tab" data-filter="mcp" aria-selected="false"><span data-i18n="tabMcp"></span> <b id="cMcp">0</b></button>
       </div>
       <div id="list" class="list" aria-live="polite"></div>
     </section>
 
-    <!-- 添加 / 编辑 -->
-    <section id="editorView" class="view hidden">
-      <div class="sub-head">
-        <button id="backBtn" class="icon-btn" type="button" title="返回 (Esc)" aria-label="返回"><svg><use href="#i-back"/></svg></button>
-        <h1 id="editorTitle">添加账户</h1>
-      </div>
+    <!-- 二级：添加 / 编辑 -->
+    <section id="editorView" class="view hidden" data-parent="vaultView">
+      <nav class="nav">
+        <button class="nav-back" type="button" data-back><svg><use href="#i-back"/></svg><span data-i18n="accounts"></span></button>
+        <h1 class="nav-title" id="editorTitle"></h1>
+      </nav>
       <form id="entryForm" class="stack scroll" novalidate>
-        <div class="segmented" role="radiogroup" aria-label="类型">
-          <button type="button" role="radio" data-kind="site" aria-checked="true"><svg><use href="#i-globe"/></svg>网站账户</button>
-          <button type="button" role="radio" data-kind="mcp" aria-checked="false"><svg><use href="#i-link"/></svg>MCP 服务</button>
+        <div class="segmented" role="radiogroup" data-i18n-aria="kindLabel">
+          <button type="button" role="radio" data-kind="site" aria-checked="true"><svg><use href="#i-globe"/></svg><span data-i18n="kindSite"></span></button>
+          <button type="button" role="radio" data-kind="mcp" aria-checked="false"><svg><use href="#i-link"/></svg><span data-i18n="kindMcp"></span></button>
         </div>
-
         <div class="field" id="platformField">
-          <span class="label">平台</span>
-          <div id="platforms" class="chips" role="radiogroup" aria-label="平台"></div>
-        </div>
-
-        <div class="field">
-          <label for="accountName">名称</label>
-          <input id="accountName" required maxlength="80" placeholder="例如：品牌主账号">
+          <span class="label" data-i18n="platform"></span>
+          <div id="platforms" class="chips" role="radiogroup" data-i18n-aria="platform"></div>
         </div>
         <div class="field">
-          <label for="username" id="usernameLabel">登录账号</label>
-          <input id="username" maxlength="200" autocomplete="off" spellcheck="false" placeholder="邮箱、手机号或用户名">
+          <label for="accountName" data-i18n="name"></label>
+          <input id="accountName" required maxlength="80">
         </div>
         <div class="field">
-          <label for="password" id="passwordLabel">密码</label>
+          <label for="username" id="usernameLabel"></label>
+          <input id="username" maxlength="200" autocomplete="off" spellcheck="false">
+        </div>
+        <div class="field">
+          <label for="password" id="passwordLabel"></label>
           <div class="input-wrap two">
-            <input id="password" class="mono" type="password" required autocomplete="new-password" spellcheck="false" placeholder="网站账户密码">
-            <button id="genBtn" class="reveal" type="button" title="生成强密码" aria-label="生成强密码"><svg><use href="#i-dice"/></svg></button>
-            <button class="reveal" type="button" data-reveal="password" aria-label="显示密码"><svg><use href="#i-eye"/></svg></button>
+            <input id="password" class="mono" type="password" required autocomplete="new-password" spellcheck="false">
+            <button id="genBtn" class="reveal" type="button" data-i18n-title="generate" data-i18n-aria="generate"><svg><use href="#i-dice"/></svg></button>
+            <button class="reveal" type="button" data-reveal="password" data-i18n-aria="show"><svg><use href="#i-eye"/></svg></button>
           </div>
         </div>
         <div class="field">
-          <label for="loginUrl" id="urlLabel">登录页网址</label>
-          <input id="loginUrl" class="mono" type="url" required spellcheck="false" placeholder="https://example.com/login">
-          <p id="urlHint" class="help">仅支持 HTTPS。自动登录时会请求该网站的访问权限。</p>
+          <label for="loginUrl" id="urlLabel"></label>
+          <input id="loginUrl" class="mono" type="url" required spellcheck="false">
+          <p id="urlHint" class="help"></p>
         </div>
         <div class="field hidden" id="authField">
-          <span class="label">认证方式</span>
-          <div class="segmented small" role="radiogroup" aria-label="认证方式">
+          <span class="label" data-i18n="authType"></span>
+          <div class="segmented small" role="radiogroup" data-i18n-aria="authType">
             <button type="button" role="radio" data-auth="bearer" aria-checked="true">Bearer Token</button>
             <button type="button" role="radio" data-auth="x-api-key" aria-checked="false">X-API-Key</button>
           </div>
         </div>
         <div class="field">
-          <label for="notes">备注 <em>可选</em></label>
-          <textarea id="notes" maxlength="500" rows="2" placeholder="用途、文档地址或接入说明"></textarea>
+          <label for="notes"><span data-i18n="notes"></span> <em data-i18n="optional"></em></label>
+          <textarea id="notes" maxlength="500" rows="2" data-i18n-ph="notesPh"></textarea>
         </div>
       </form>
       <div class="sticky-actions">
-        <button id="deleteBtn" type="button" class="btn ghost danger hidden"><svg><use href="#i-trash"/></svg><span>删除</span></button>
-        <button id="saveBtn" type="submit" form="entryForm" class="btn primary grow"><span>保存</span></button>
+        <button id="deleteBtn" type="button" class="btn ghost danger hidden"><svg><use href="#i-trash"/></svg><span data-i18n="delete"></span></button>
+        <button id="saveBtn" type="submit" form="entryForm" class="btn primary grow"><span></span></button>
       </div>
     </section>
 
-    <!-- 设置 -->
-    <section id="settingsView" class="view hidden">
-      <div class="sub-head">
-        <button id="settingsBackBtn" class="icon-btn" type="button" title="返回 (Esc)" aria-label="返回"><svg><use href="#i-back"/></svg></button>
-        <h1>设置</h1>
-      </div>
+    <!-- 二级：设置菜单 -->
+    <section id="settingsView" class="view hidden" data-parent="vaultView">
+      <nav class="nav">
+        <button class="nav-back" type="button" data-back><svg><use href="#i-back"/></svg><span data-i18n="accounts"></span></button>
+        <h1 class="nav-title" data-i18n="settings"></h1>
+      </nav>
       <div class="scroll">
-        <section class="group">
-          <div class="group-head">
-            <h2>已授权网站</h2>
-            <button id="revokeAllBtn" type="button" class="link danger hidden">全部撤销</button>
+        <div class="set-group">
+          <h2 data-i18n="secSecurity"></h2>
+          <div class="set-list">
+            <button class="set-row" type="button" data-go="changeView"><span class="set-ic"><svg><use href="#i-key"/></svg></span><span class="set-label" data-i18n="changeMaster"></span><svg class="chev"><use href="#i-chevron"/></svg></button>
+            <button class="set-row" type="button" data-go="sitesView"><span class="set-ic"><svg><use href="#i-globe"/></svg></span><span class="set-label" data-i18n="sites"></span><span class="set-val" id="sitesVal"></span><svg class="chev"><use href="#i-chevron"/></svg></button>
+            <button class="set-row" type="button" data-choice="autolock"><span class="set-ic"><svg><use href="#i-clock"/></svg></span><span class="set-label" data-i18n="autoLock"></span><span class="set-val" id="autoLockVal"></span><svg class="chev"><use href="#i-chevron"/></svg></button>
           </div>
-          <p class="help">自动登录时授予的网站权限会一直保留。不再使用的网站建议撤销，下次登录时会重新询问。</p>
-          <ul id="originList" class="origin-list"></ul>
-        </section>
-        <section class="group">
-          <h2>更改主密码</h2>
-          <form id="changeForm" class="stack" novalidate>
-            <div class="field"><label for="curMaster">当前主密码</label><input id="curMaster" type="password" autocomplete="current-password" required></div>
-            <div class="field">
-              <label for="nextMaster">新主密码</label>
-              <input id="nextMaster" type="password" autocomplete="new-password" minlength="9" required>
-              <div class="meter" id="changeMeter" data-level="0"><span></span><span></span><span></span><span></span></div>
-            </div>
-            <div class="field"><label for="nextConfirm">再次输入新主密码</label><input id="nextConfirm" type="password" autocomplete="new-password" required></div>
-            <button id="changeBtn" class="btn secondary block" type="submit"><span>更新主密码</span></button>
-          </form>
-        </section>
-        <p class="fine">数据仅保存在本机，使用 PBKDF2-SHA-256（600,000 次）+ AES-256-GCM 加密。</p>
+        </div>
+        <div class="set-group">
+          <h2 data-i18n="secPrefs"></h2>
+          <div class="set-list">
+            <button class="set-row" type="button" data-choice="language"><span class="set-ic"><svg><use href="#i-lang"/></svg></span><span class="set-label" data-i18n="language"></span><span class="set-val" id="langVal"></span><svg class="chev"><use href="#i-chevron"/></svg></button>
+            <button class="set-row" type="button" data-choice="theme"><span class="set-ic"><svg><use href="#i-contrast"/></svg></span><span class="set-label" data-i18n="theme"></span><span class="set-val" id="themeVal"></span><svg class="chev"><use href="#i-chevron"/></svg></button>
+          </div>
+        </div>
+        <div class="set-group">
+          <h2 data-i18n="secAbout"></h2>
+          <div class="set-list">
+            <div class="set-row static"><span class="set-ic"><svg><use href="#i-info"/></svg></span><span class="set-label" data-i18n="version"></span><span class="set-val" id="versionVal"></span></div>
+            <div class="set-row static"><span class="set-ic"><svg><use href="#i-shield"/></svg></span><span class="set-label" data-i18n="encryption"></span><span class="set-val" id="encVal"></span></div>
+          </div>
+          <p class="fine" data-i18n="aboutNote"></p>
+        </div>
       </div>
+    </section>
+
+    <!-- 三级：更改主密码 -->
+    <section id="changeView" class="view hidden" data-parent="settingsView">
+      <nav class="nav">
+        <button class="nav-back" type="button" data-back><svg><use href="#i-back"/></svg><span data-i18n="settings"></span></button>
+        <h1 class="nav-title" data-i18n="navChangeMaster"></h1>
+      </nav>
+      <form id="changeForm" class="stack" novalidate>
+        <p class="page-hint" data-i18n="changeHint"></p>
+        <div class="field">
+          <label for="curMaster" data-i18n="curMaster"></label>
+          <div class="input-wrap">
+            <input id="curMaster" type="password" autocomplete="current-password" required>
+            <button class="reveal" type="button" data-reveal="curMaster" data-i18n-aria="show"><svg><use href="#i-eye"/></svg></button>
+          </div>
+        </div>
+        <div class="field">
+          <label for="nextMaster" data-i18n="newMaster"></label>
+          <div class="input-wrap">
+            <input id="nextMaster" type="password" autocomplete="new-password" minlength="9" required data-i18n-ph="masterPhNew">
+            <button class="reveal" type="button" data-reveal="nextMaster" data-i18n-aria="show"><svg><use href="#i-eye"/></svg></button>
+          </div>
+          <div class="meter" id="changeMeter" data-level="0"><span></span><span></span><span></span><span></span></div>
+          <p class="help" id="changeMeterText" data-i18n="meterHint"></p>
+        </div>
+        <div class="field">
+          <label for="nextConfirm" data-i18n="confirmNew"></label>
+          <input id="nextConfirm" type="password" autocomplete="new-password" required>
+        </div>
+        <button id="changeBtn" class="btn primary block" type="submit"><span data-i18n="updateMaster"></span></button>
+      </form>
+    </section>
+
+    <!-- 三级：已授权网站 -->
+    <section id="sitesView" class="view hidden" data-parent="settingsView">
+      <nav class="nav">
+        <button class="nav-back" type="button" data-back><svg><use href="#i-back"/></svg><span data-i18n="settings"></span></button>
+        <h1 class="nav-title" data-i18n="sites"></h1>
+      </nav>
+      <p class="page-hint" data-i18n="sitesHint"></p>
+      <ul id="originList" class="set-list origin-list"></ul>
+      <button id="revokeAllBtn" type="button" class="btn ghost danger block hidden"><span data-i18n="revokeAll"></span></button>
+    </section>
+
+    <!-- 三级：单选（语言 / 外观 / 自动锁定） -->
+    <section id="choiceView" class="view hidden" data-parent="settingsView">
+      <nav class="nav">
+        <button class="nav-back" type="button" data-back><svg><use href="#i-back"/></svg><span data-i18n="settings"></span></button>
+        <h1 class="nav-title" id="choiceTitle"></h1>
+      </nav>
+      <p class="page-hint" id="choiceHint"></p>
+      <div id="choiceList" class="set-list" role="radiogroup"></div>
     </section>
   </main>
 
   <div id="toast" class="toast" role="status" aria-live="polite"><svg><use href="#i-check"/></svg><span></span></div>
+  <script src="vendor/hash-wasm-argon2.umd.min.js"></script>
+  <script src="i18n.js"></script>
   <script src="popup.js"></script>
 </body>
 </html>
