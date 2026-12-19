@@ -4,4 +4,5 @@
   try { theme = localStorage.getItem('mv.theme'); } catch {}
   if (theme !== 'light' && theme !== 'dark') theme = matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
   document.documentElement.dataset.theme = theme;
+  if (new URLSearchParams(location.search).get('mode') === 'tab') document.documentElement.dataset.mode = 'tab';
 })();

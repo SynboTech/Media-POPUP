@@ -4,6 +4,8 @@
 
 Media POPUP is a small, open-source browser extension for people who manage multiple publishing, social, and AI tool accounts. Keep website links, sign-in details, and MCP API keys together in an encrypted local vault. Open it from the toolbar whenever you need it.
 
+![Media POPUP: the account list with one-click sign-in, copy buttons and MCP entries](docs/screenshots/media-popup-01-hero.png)
+
 > **Try it:** This is an early release. If the workflow helps you—or a site behaves differently than expected—[open an issue](https://github.com/SynboTech/Media-POPUP/issues). Your feedback will shape the next version.
 
 ## What you can do
@@ -13,6 +15,33 @@ Media POPUP is a small, open-source browser extension for people who manage mult
 - **Sign in with fewer steps.** For supported single-page forms, request access to that site, open its login page, and let the extension attempt to fill and submit. You remain in control of the browser permission.
 - **Connect AI tools.** Store an HTTPS MCP endpoint and API key, then copy a `mcpServers` configuration with either a Bearer token or an `X-API-Key` header.
 - **Manage access.** Review and revoke previously granted website permissions in Settings.
+- **Back up your vault.** Export an encrypted keystore file, then import it after a reinstall or in another browser.
+
+## Take a quick tour
+
+### Connect your AI tools
+
+Save an MCP server's HTTPS address and API key next to your other accounts. **Copy config** puts a ready-to-paste `mcpServers` entry on your clipboard.
+
+![Adding an MCP service, and the MCP tab with an entry expanded to show its URL, auth type and notes](docs/screenshots/media-popup-03-mcp.png)
+
+### Light or black, your choice
+
+Switch between **Classic Light** and **Classic Black** with the button at the top right. Until you choose, it follows your system's appearance.
+
+![The same account list in the Classic Light and Classic Black themes](docs/screenshots/media-popup-02-themes.png)
+
+### Speaks your language
+
+English, Simplified Chinese and Traditional Chinese. The popup follows your browser's language, and the language button at the top right lets you pick another.
+
+![The account list shown in English, Simplified Chinese and Traditional Chinese](docs/screenshots/media-popup-05-languages.png)
+
+### Everything in its place
+
+Settings is a short menu. Changing your master password, reviewing site access, choosing when the vault locks, and picking a language or theme each open on their own page.
+
+![The Settings menu, the Appearance page and the Site access page](docs/screenshots/media-popup-06-settings.png)
 
 ## Install and try it
 
@@ -33,9 +62,30 @@ Requires **Chrome or Edge 111+**. This development build is installed from sourc
 - Use the buttons at the top right to switch the language (Simplified Chinese, Traditional Chinese or English; it follows your browser language by default) or to switch between **Classic Light** and **Classic Black**.
 - The popup locks when closed or after the auto-lock time (five minutes by default).
 
+## Back up and restore
+
+**Export.** Open **Settings → Export keystore file**, enter your master password, and select **Export file**. The download is named like this:
+
+```
+MediaPOPUP-keystore_2026-12-19_1432_a1b2c3.json
+```
+
+The name shows the export date and time and a six-character **vault ID**. The vault ID comes from the vault's random salt, so backups from different vaults are easy to tell apart. It changes when you change your master password. The file contains no readable account data: the vault inside is still encrypted with the master password you used when exporting, and you need that password to restore it.
+
+**Import.** Open **Settings → Import keystore file**. The browser's file picker closes extension popups, so import continues in a new tab. Choose the file, enter the master password it was exported with, and pick a mode:
+
+- **Merge** keeps your current accounts and adds the ones from the file that aren't already there.
+- **Replace all** deletes your current accounts and uses the file's accounts instead. You'll be asked to click twice.
+
+Imported accounts are re-encrypted with your *current* master password. On a new browser, create a vault first (any master password), then import your keystore.
+
+Files larger than 10 MB, files in another format, and entries without an HTTPS address are rejected.
+
 ## Privacy and security
 
-Your account data stays in this browser profile in `chrome.storage.local`. The vault is encrypted with AES-256-GCM using a key derived from your master password with Argon2id (64 MiB memory, 3 passes, 4 lanes). The key-derivation settings are authenticated together with the data, so tampering with them makes decryption fail. Vaults created by earlier versions (PBKDF2-SHA-256) are upgraded automatically the next time you unlock. The extension writes the upgraded vault, reads it back to verify the contents, and attempts to restore the prior vault if verification fails. The vault uses only symmetric cryptography, which is not affected by Shor's algorithm; your master password remains the most important protection. The master password and plaintext account passwords are not written to extension storage. The extension has no cloud sync or analytics service.
+![Unlock screen: the vault stays encrypted until you enter your master password](docs/screenshots/media-popup-04-security.png)
+
+Your account data stays in this browser profile in `chrome.storage.local`. The vault is encrypted with AES-256-GCM using a key derived from your master password with Argon2id (64 MiB memory, 3 passes, 4 lanes). The key-derivation settings are authenticated together with the data, so tampering with them makes decryption fail. Vaults created by earlier versions (PBKDF2-SHA-256) are upgraded automatically the next time you unlock. The extension writes the upgraded vault, reads it back to verify the contents, and attempts to restore the prior vault if verification fails. The vault uses only symmetric cryptography, which is not affected by Shor's algorithm; your master password remains the most important protection. The master password and plaintext account passwords are not written to extension storage. The extension has no cloud sync or analytics service. Exported keystore files hold the same encrypted vault; anyone who gets a copy can try to guess your master password offline, so store backups as carefully as the password itself.
 
 Website access is requested only when you choose a site's login action, and you can revoke it later. Autofill runs in the page's main frame only when the origin matches the saved URL and exactly one visible password field is found. It submits only when the form target remains on that origin.
 
@@ -48,6 +98,10 @@ Login flows vary by site. Multi-step login, email codes, CAPTCHA, two-factor aut
 ## Feedback and contributions
 
 Found a broken login flow, a confusing screen, or an MCP client that needs a different config format? [Open an issue](https://github.com/SynboTech/Media-POPUP/issues) with the site or client name and the steps to reproduce. **Never include passwords, API keys, or exported browser data in an issue.** Pull requests are welcome.
+
+## About the screenshots
+
+The images in `docs/screenshots/` are captures of the real extension (version 1.5.0, before keystore backup was added) filled with sample data for a fictional brand, "Northwind Studio". No real accounts or keys appear in them.
 
 ## Third-party code
 

@@ -64,7 +64,22 @@ const DICT = {
     noSites: '暂无已授权网站', revoke: '撤销', revokeAll: '撤销全部网站授权', revoked: '已撤销', revokedAll: '已撤销全部网站授权', revokeFailed: '撤销失败',
     autoLockHint: '无操作超过所选时间后自动锁定。关闭窗口时总会立即锁定。',
     languageHint: '默认跟随浏览器的界面语言。', themeHint: '也可以点击右上角的按钮快速切换。',
-    langChanged: '已切换为简体中文', themeChanged: '已切换为{name}'
+    langChanged: '已切换为简体中文', themeChanged: '已切换为{name}',
+    secBackup: '备份', exportKs: '导出 Keystore 文件', importKs: '导入 Keystore 文件', navExport: '导出 Keystore', navImport: '导入 Keystore',
+    exportHint: 'Keystore 文件包含全部账户，仍由主密码加密。没有主密码无法读取，但请妥善保管，不要发给他人。',
+    vaultId: '保险箱标识', exportPwHelp: '输入当前主密码以确认导出。恢复时需要用同一个主密码。', exportBtn: '导出文件',
+    exported: '已导出 {file}', exportFailed: '导出失败，请重试',
+    importHint: '从 Keystore 文件恢复或合并账户。导入的账户会用当前主密码重新加密保存。',
+    importTabHint: '浏览器的文件选择窗口会关闭扩展弹窗，所以导入需要在新标签页中进行。',
+    openInTab: '在新标签页中导入', ksFileLabel: 'Keystore 文件', chooseFile: '选择文件', noFile: '尚未选择文件',
+    fileInfo: '导出于 {date} · {app} · {kdf}',
+    ksPassword: 'Keystore 的主密码', ksPasswordHelp: '导出这个文件时使用的主密码，可能与当前主密码不同。',
+    importMode: '导入方式', modeMerge: '合并', modeReplace: '替换全部',
+    mergeHelp: '保留现有账户，只添加文件中没有重复的账户。', replaceHelp: '删除当前所有账户，换成文件中的账户。此操作无法撤销。',
+    importBtn: '导入', replaceConfirm: '再点一次，替换全部账户',
+    importDone: '已导入 {added} 个账户，跳过 {skipped} 个重复项', importReplaced: '已用文件中的 {n} 个账户替换', importInvalid: '；另有 {n} 个无效条目被忽略',
+    errNoFile: '请先选择 Keystore 文件', errBadFile: '这不是有效的 Media POPUP Keystore 文件', errTooLarge: '文件超过 10 MB，无法导入',
+    errKsPassword: 'Keystore 主密码不正确，或文件已损坏', errEmpty: '文件中没有可导入的账户', importFailed: '导入失败，现有数据未改变'
   },
 
   'zh-TW': {
@@ -123,7 +138,22 @@ const DICT = {
     noSites: '尚無已授權網站', revoke: '撤銷', revokeAll: '撤銷全部網站授權', revoked: '已撤銷', revokedAll: '已撤銷全部網站授權', revokeFailed: '撤銷失敗',
     autoLockHint: '無操作超過所選時間後自動鎖定。關閉視窗時一律立即鎖定。',
     languageHint: '預設跟隨瀏覽器的介面語言。', themeHint: '也可以按右上角的按鈕快速切換。',
-    langChanged: '已切換為繁體中文', themeChanged: '已切換為{name}'
+    langChanged: '已切換為繁體中文', themeChanged: '已切換為{name}',
+    secBackup: '備份', exportKs: '匯出 Keystore 檔案', importKs: '匯入 Keystore 檔案', navExport: '匯出 Keystore', navImport: '匯入 Keystore',
+    exportHint: 'Keystore 檔案包含全部帳戶，仍以主密碼加密。沒有主密碼無法讀取，但請妥善保管，不要傳給他人。',
+    vaultId: '保險箱識別碼', exportPwHelp: '輸入目前的主密碼以確認匯出。還原時需要使用同一個主密碼。', exportBtn: '匯出檔案',
+    exported: '已匯出 {file}', exportFailed: '匯出失敗，請重試',
+    importHint: '從 Keystore 檔案還原或合併帳戶。匯入的帳戶會以目前的主密碼重新加密儲存。',
+    importTabHint: '瀏覽器的檔案選擇視窗會關閉擴充功能彈出視窗，所以匯入需要在新分頁中進行。',
+    openInTab: '在新分頁中匯入', ksFileLabel: 'Keystore 檔案', chooseFile: '選擇檔案', noFile: '尚未選擇檔案',
+    fileInfo: '匯出於 {date} · {app} · {kdf}',
+    ksPassword: 'Keystore 的主密碼', ksPasswordHelp: '匯出這個檔案時使用的主密碼，可能與目前的主密碼不同。',
+    importMode: '匯入方式', modeMerge: '合併', modeReplace: '全部取代',
+    mergeHelp: '保留現有帳戶，只新增檔案中未重複的帳戶。', replaceHelp: '刪除目前所有帳戶，換成檔案中的帳戶。此操作無法復原。',
+    importBtn: '匯入', replaceConfirm: '再按一次，取代全部帳戶',
+    importDone: '已匯入 {added} 個帳戶，略過 {skipped} 個重複項目', importReplaced: '已用檔案中的 {n} 個帳戶取代', importInvalid: '；另有 {n} 個無效項目已忽略',
+    errNoFile: '請先選擇 Keystore 檔案', errBadFile: '這不是有效的 Media POPUP Keystore 檔案', errTooLarge: '檔案超過 10 MB，無法匯入',
+    errKsPassword: 'Keystore 主密碼不正確，或檔案已損毀', errEmpty: '檔案中沒有可匯入的帳戶', importFailed: '匯入失敗，現有資料未變更'
   },
 
   en: {
@@ -182,7 +212,22 @@ const DICT = {
     noSites: 'No sites have access', revoke: 'Revoke', revokeAll: 'Revoke all site access', revoked: 'Revoked', revokedAll: 'Access revoked for all sites', revokeFailed: 'Couldn’t revoke',
     autoLockHint: 'Locks after this much inactivity. Closing the window always locks immediately.',
     languageHint: 'By default this follows your browser’s language.', themeHint: 'You can also switch with the button at the top right.',
-    langChanged: 'Switched to English', themeChanged: 'Switched to {name}'
+    langChanged: 'Switched to English', themeChanged: 'Switched to {name}',
+    secBackup: 'Backup', exportKs: 'Export keystore file', importKs: 'Import keystore file', navExport: 'Export keystore', navImport: 'Import keystore',
+    exportHint: 'The keystore file holds all your accounts, still encrypted with your master password. It can’t be read without that password, but keep it somewhere safe and don’t send it to anyone.',
+    vaultId: 'Vault ID', exportPwHelp: 'Enter your current master password to confirm. You’ll need the same password to restore this file.', exportBtn: 'Export file',
+    exported: 'Exported {file}', exportFailed: 'Couldn’t export. Try again.',
+    importHint: 'Restore or merge accounts from a keystore file. Imported accounts are re-encrypted with your current master password.',
+    importTabHint: 'The browser’s file picker closes extension popups, so importing happens in a new tab.',
+    openInTab: 'Import in a new tab', ksFileLabel: 'Keystore file', chooseFile: 'Choose file', noFile: 'No file selected',
+    fileInfo: 'Exported {date} · {app} · {kdf}',
+    ksPassword: 'Keystore master password', ksPasswordHelp: 'The master password in use when this file was exported. It may differ from your current one.',
+    importMode: 'Import mode', modeMerge: 'Merge', modeReplace: 'Replace all',
+    mergeHelp: 'Keep your current accounts and add the ones from the file that aren’t already here.', replaceHelp: 'Delete all current accounts and use the ones from the file instead. This can’t be undone.',
+    importBtn: 'Import', replaceConfirm: 'Click again to replace all accounts',
+    importDone: 'Import complete: {added} added, {skipped} skipped as duplicates', importReplaced: 'Vault replaced with the file’s accounts ({n})', importInvalid: '; invalid entries ignored: {n}',
+    errNoFile: 'Choose a keystore file first', errBadFile: 'This isn’t a valid Media POPUP keystore file', errTooLarge: 'The file is larger than 10 MB',
+    errKsPassword: 'Wrong keystore password, or the file is damaged', errEmpty: 'The file has no accounts to import', importFailed: 'Import failed. Your current data is unchanged.'
   }
 };
 

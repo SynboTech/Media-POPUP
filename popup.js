@@ -150,11 +150,11 @@ function generatePassword(length = 20) {
  * v1（1.2.0）：PBKDF2-SHA-256 60 万次 + AES-256-GCM（无 AAD）
  * v1/v2 在成功解锁后自动迁移到 v3，并回读校验，失败则回滚。 */
 const ARGON2_DEFAULT = Object.freeze({ name: 'argon2id', m: 65536, t: 3, p: 4 }); // 64 MiB、3 轮、4 通道
-const ARGON2_BOUNDS = { m: [19456, 1048576], t: [1, 10], p: [1, 8] };
+const ARGON2_BOUNDS = { m: [19456, 262144], t: [1, 10], p: [1, 8] }; // 上限 256 MiB，防止恶意文件耗尽内存
 const PBKDF2_ITERATIONS = 600000;
 const PBKDF2_BOUNDS = [100000, 10000000];
 let keyInfo = null; // 当前内存中的密钥对应的格式：{ version: 3, kdf } 或 { version: 2, iterations }
-let lastWriteIv = null; // 本窗口最近一次写入的 IV，用来区分其他窗口的修改
+let knownIv = null; // 本窗口最后读到或写入的数据版本（IV），用来发现其他窗口的修改
 
 async function deriveArgon2(password, saltBytes, kdf) {
   const raw = await hashwasm.argon2id({
@@ -191,22 +191,36 @@ async function writeVault() {
   const v3 = keyInfo.version === 3;
   const aad = v3 ? aadV3(keyInfo.kdf) : aadV2(keyInfo.iterations);
   const data = await crypto.subtle.encrypt({ name: 'AES-GCM', iv, additionalData: aad }, key, enc.encode(JSON.stringify({ entries: vault })));
-  lastWriteIv = b64(iv);
-  await chrome.storage.local.set({
-    vault: {
-      version: v3 ? 3 : 2,
-      kdf: v3 ? argonKdf(keyInfo.kdf) : { name: 'PBKDF2', hash: 'SHA-256', iterations: keyInfo.iterations },
-      salt: b64(salt), iv: b64(iv), data: b64(new Uint8Array(data))
-    }
-  });
+  // 写入前确认存储仍是本窗口最后看到的版本；否则说明其他窗口已修改，放弃写入并锁定，避免覆盖对方的数据
+  const { vault: current } = await chrome.storage.local.get('vault');
+  if ((current?.iv ?? null) !== knownIv) {
+    setTimeout(() => lock('changedElsewhere'), 0);
+    throw Object.assign(Error('conflict'), { conflict: true });
+  }
+  const previousIv = knownIv;
+  knownIv = b64(iv); // 必须在 set 前设置，以识别本窗口触发的 onChanged
+  try {
+    await chrome.storage.local.set({
+      vault: {
+        version: v3 ? 3 : 2,
+        kdf: v3 ? argonKdf(keyInfo.kdf) : { name: 'PBKDF2', hash: 'SHA-256', iterations: keyInfo.iterations },
+        salt: b64(salt), iv: b64(iv), data: b64(new Uint8Array(data))
+      }
+    });
+  } catch (error) {
+    knownIv = previousIv;
+    throw error;
+  }
 }
 const save = () => (saving = saving.catch(() => {}).then(writeVault));
 
-// 用主密码打开保险箱，兼容 v1 / v2 / v3
-async function openVault(password) {
-  const { vault: stored } = await chrome.storage.local.get('vault');
-  if (!stored) throw Error('missing');
+// 校验并解密一个保险箱数据块（本机存储或导入的 Keystore 共用），兼容 v1 / v2 / v3
+async function decryptBlob(stored, password) {
+  if (!stored || typeof stored !== 'object') throw Error('format');
+  for (const f of ['salt', 'iv', 'data']) if (typeof stored[f] !== 'string') throw Error('format');
   const saltBytes = unb64(stored.salt);
+  const ivBytes = unb64(stored.iv);
+  if (saltBytes.length < 16 || saltBytes.length > 64 || ivBytes.length !== 12) throw Error('format');
   let derived, info, aad;
   if (stored.version === 3) {
     const k = stored.kdf || {};
@@ -226,13 +240,19 @@ async function openVault(password) {
   } else {
     throw Error('version');
   }
-  const params = { name: 'AES-GCM', iv: unb64(stored.iv) };
+  const params = { name: 'AES-GCM', iv: ivBytes };
   if (aad) params.additionalData = aad;
   const plain = await crypto.subtle.decrypt(params, derived, unb64(stored.data));
   const parsed = JSON.parse(dec.decode(plain));
-  if (!Array.isArray(parsed.entries)) throw Error('format');
+  if (!parsed || !Array.isArray(parsed.entries)) throw Error('format');
   const weaker = info.version !== 3 || info.kdf.m * info.kdf.t < ARGON2_DEFAULT.m * ARGON2_DEFAULT.t;
-  return { entries: parsed.entries, key: derived, salt: saltBytes, keyInfo: info, needsUpgrade: weaker };
+  return { entries: parsed.entries, key: derived, salt: saltBytes, keyInfo: info, needsUpgrade: weaker, iv: stored.iv };
+}
+
+async function openVault(password) {
+  const { vault: stored } = await chrome.storage.local.get('vault');
+  if (!stored) throw Error('missing');
+  return decryptBlob(stored, password);
 }
 
 // 迁移到 Argon2id：写入新格式 → 用主密码完整回读校验 → 失败则恢复原数据
@@ -245,16 +265,24 @@ async function upgradeVault(password) {
     const check = await openVault(password);
     if (check.keyInfo.version !== 3 || JSON.stringify(check.entries) !== JSON.stringify(vault)) throw Error('verify');
     return true;
-  } catch {
-    lastWriteIv = original?.iv ?? null;
-    await chrome.storage.local.set({ vault: original }).catch(() => {});
+  } catch (error) {
     ({ key, salt, keyInfo } = prev);
+    if (error?.conflict) return false; // 其他窗口已写入新数据，不能用旧数据覆盖
+    const { vault: current } = await chrome.storage.local.get('vault');
+    if ((current?.iv ?? null) !== knownIv) {
+      setTimeout(() => lock('changedElsewhere'), 0);
+      return false; // 回读时若其他窗口已写入，不可用旧数据回滚
+    }
+    const attemptedIv = knownIv;
+    knownIv = original?.iv ?? null;
+    try { await chrome.storage.local.set({ vault: original }); }
+    catch (restoreError) { knownIv = attemptedIv; throw restoreError; }
     return false;
   }
 }
 
 /* ================= 视图与导航 ================= */
-const VIEWS = ['setupView', 'unlockView', 'vaultView', 'editorView', 'settingsView', 'changeView', 'sitesView', 'choiceView'];
+const VIEWS = ['setupView', 'unlockView', 'vaultView', 'editorView', 'settingsView', 'changeView', 'sitesView', 'choiceView', 'exportView', 'importView'];
 
 function updateStatus() {
   const open = !!key;
@@ -267,7 +295,7 @@ function show(name) {
   VIEWS.forEach(id => $(id).classList.toggle('hidden', id !== name));
   document.body.dataset.view = name;
   const open = !!key;
-  const inSettings = ['settingsView', 'changeView', 'sitesView', 'choiceView'].includes(name);
+  const inSettings = ['settingsView', 'changeView', 'sitesView', 'choiceView', 'exportView', 'importView'].includes(name);
   $('lockBtn').classList.toggle('hidden', !open);
   $('settingsBtn').classList.toggle('hidden', !open || inSettings);
   $('topDivider').classList.toggle('hidden', !open);
@@ -284,7 +312,8 @@ function goBack() {
 }
 
 function lock(noteKey, params) {
-  key = null; salt = null; keyInfo = null; lastWriteIv = null; vault = []; editing = null;
+  key = null; salt = null; keyInfo = null; knownIv = null; vault = []; editing = null;
+  importFile = null; $('exportPw').value = ''; $('importPw').value = '';
   clearEditor();
   $('changeForm').reset();
   $('search').value = '';
@@ -305,14 +334,15 @@ function touch() {
 // 同一保险箱可能同时在 popup 和标签页中打开：其他窗口写入后立即锁定本窗口，避免互相覆盖
 chrome.storage.onChanged.addListener((changes, area) => {
   if (area !== 'local' || !changes.vault || !key) return;
-  if (changes.vault.newValue?.iv === lastWriteIv) return;
+  if (changes.vault.newValue?.iv === knownIv) return;
   lock('changedElsewhere');
 });
 
 function enterVault() {
   render();
-  show('vaultView');
   touch();
+  if (pendingRoute === 'import') { pendingRoute = null; openImport(); return; }
+  show('vaultView');
   $('search').focus();
 }
 
@@ -775,6 +805,243 @@ function openChoice(kind) {
   show('choiceView');
 }
 
+/* ================= 三级：Keystore 导出 / 导入 =================
+ * 文件格式（JSON）：
+ *   { format: "media-popup-keystore", formatVersion: 1, app, appVersion, exportedAt, vaultId, vault: { version, kdf, salt, iv, data } }
+ * vault 与本机存储格式相同，仍由导出时的主密码加密；文件中不含任何明文账户信息。 */
+const KS_FORMAT = 'media-popup-keystore';
+const KS_FORMAT_VERSION = 1;
+const KS_MAX_BYTES = 10 * 1024 * 1024;
+const KS_MAX_ENTRIES = 5000;
+const IS_TAB = new URLSearchParams(location.search).get('mode') === 'tab';
+let pendingRoute = IS_TAB && location.hash === '#import' ? 'import' : null;
+let importFile = null; // { blob, meta }
+let importMode = 'merge';
+
+async function vaultIdOf(saltB64) {
+  const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', unb64(saltB64)));
+  return [...digest.slice(0, 3)].map(b => b.toString(16).padStart(2, '0')).join('');
+}
+const pad2 = n => String(n).padStart(2, '0');
+function keystoreFileName(date, vaultId) {
+  const d = `${date.getFullYear()}-${pad2(date.getMonth() + 1)}-${pad2(date.getDate())}`;
+  const t = `${pad2(date.getHours())}${pad2(date.getMinutes())}`;
+  return `MediaPOPUP-keystore_${d}_${t}_${vaultId}.json`;
+}
+function kdfLabel(blob) {
+  return blob?.version === 3 ? 'Argon2id · AES-256' : 'PBKDF2 · AES-256';
+}
+
+async function openExport() {
+  $('exportForm').reset();
+  setReveal($('exportPw'), false);
+  $('exportPw').removeAttribute('aria-invalid');
+  show('exportView');
+  await saving.catch(() => {});
+  const { vault: stored } = await chrome.storage.local.get('vault');
+  if (stored) {
+    const id = await vaultIdOf(stored.salt);
+    $('exportName').textContent = keystoreFileName(new Date(), id);
+    $('exportVaultId').textContent = id;
+    $('exportKdf').textContent = kdfLabel(stored);
+  }
+  $('exportPw').focus();
+}
+
+async function doExport(event) {
+  event.preventDefault();
+  const pw = $('exportPw');
+  pw.removeAttribute('aria-invalid');
+  if (!pw.value) return invalid(pw, 'errPass');
+  const btn = $('exportBtn');
+  setBusy(btn, true);
+  try {
+    await saving.catch(() => {});
+    let verified;
+    try { verified = await openVault(pw.value); } catch { return invalid(pw, 'errCurWrong'); }
+    const { vault: stored } = await chrome.storage.local.get('vault');
+    if (stored?.iv !== verified.iv) throw Error('vault-changed');
+    const now = new Date();
+    const vaultId = await vaultIdOf(stored.salt);
+    const payload = {
+      format: KS_FORMAT,
+      formatVersion: KS_FORMAT_VERSION,
+      app: 'Media POPUP',
+      appVersion: chrome.runtime.getManifest?.().version ?? '',
+      exportedAt: now.toISOString(),
+      vaultId,
+      vault: { version: stored.version, kdf: stored.kdf, salt: stored.salt, iv: stored.iv, data: stored.data }
+    };
+    const name = keystoreFileName(now, vaultId);
+    // 用 data: URL 而非 blob: URL，弹窗在“另存为”对话框出现时关闭也不会让下载失效
+    const a = el('a', { href: 'data:application/json;charset=utf-8,' + encodeURIComponent(JSON.stringify(payload, null, 2)), download: name });
+    document.body.append(a);
+    a.click();
+    a.remove();
+    pw.value = '';
+    toast(t('exported', { file: name }));
+  } catch {
+    toast(t('exportFailed'), 'error');
+  } finally {
+    setBusy(btn, false);
+  }
+}
+
+function resetImport() {
+  importFile = null;
+  $('importForm').reset();
+  $('ksFile').value = '';
+  setReveal($('importPw'), false);
+  $('importForm').querySelectorAll('[aria-invalid]').forEach(i => i.removeAttribute('aria-invalid'));
+  setMsg($('fileName'), 'noFile');
+  setMsg($('fileInfo'), null);
+  $('fileInfo').classList.remove('error');
+  setImportMode('merge');
+  disarmImport();
+}
+
+function openImport() {
+  resetImport();
+  $('importTabNote').classList.toggle('hidden', IS_TAB);
+  $('importForm').classList.toggle('hidden', !IS_TAB);
+  show('importView');
+}
+
+function openImportTab() {
+  chrome.tabs.create({ url: chrome.runtime.getURL('popup.html?mode=tab#import') });
+  window.close();
+}
+
+function setImportMode(mode) {
+  importMode = mode;
+  document.querySelectorAll('[data-import-mode]').forEach(b => b.setAttribute('aria-checked', String(b.dataset.importMode === mode)));
+  setMsg($('importModeHelp'), mode === 'replace' ? 'replaceHelp' : 'mergeHelp');
+  disarmImport();
+}
+
+function fileError(key) {
+  importFile = null;
+  setMsg($('fileInfo'), key);
+  $('fileInfo').classList.add('error');
+}
+
+// 读取并校验 Keystore 文件的外层结构（尚未解密）
+async function onFileChosen() {
+  const file = $('ksFile').files[0];
+  $('fileInfo').classList.remove('error');
+  if (!file) { resetImport(); return; }
+  $('fileName').textContent = file.name;
+  delete $('fileName').dataset.msg;
+  if (file.size > KS_MAX_BYTES) return fileError('errTooLarge');
+  let obj;
+  try { obj = JSON.parse(await file.text()); } catch { return fileError('errBadFile'); }
+  const v = obj?.vault;
+  if (obj?.format !== KS_FORMAT || obj.formatVersion !== KS_FORMAT_VERSION || !v || typeof v !== 'object' ||
+      ![1, 2, 3].includes(v.version) || !['salt', 'iv', 'data'].every(f => typeof v[f] === 'string' && /^[A-Za-z0-9+/]*={0,2}$/.test(v[f]))) {
+    return fileError('errBadFile');
+  }
+  const when = new Date(obj.exportedAt);
+  const date = isNaN(when) ? '?' : when.toLocaleString(currentLang, { dateStyle: 'medium', timeStyle: 'short' });
+  const app = `Media POPUP ${typeof obj.appVersion === 'string' ? obj.appVersion.slice(0, 20) : ''}`.trim();
+  importFile = { blob: { version: v.version, kdf: v.kdf, salt: v.salt, iv: v.iv, data: v.data } };
+  setMsg($('fileInfo'), 'fileInfo', { date, app, kdf: kdfLabel(v) });
+  $('importPw').focus();
+}
+
+// 清洗导入的条目：只保留已知字段，限制长度，丢弃不合格条目
+const KNOWN_PLATFORMS = new Set([...PLATFORMS.map(p => p.id), 'MCP']);
+function sanitizeEntries(list) {
+  const out = [];
+  let invalidCount = 0;
+  for (const e of list.slice(0, KS_MAX_ENTRIES)) {
+    const str = (v, max) => (typeof v === 'string' ? v : '').slice(0, max);
+    if (!e || typeof e !== 'object') { invalidCount++; continue; }
+    const platform = KNOWN_PLATFORMS.has(e.platform) ? e.platform : '其他';
+    const entry = {
+      id: /^[\w-]{1,64}$/.test(e.id) ? e.id : crypto.randomUUID(),
+      platform,
+      name: str(e.name, 80).trim(),
+      username: str(e.username, 200).trim(),
+      password: typeof e.password === 'string' && e.password.length <= 4096 ? e.password : '',
+      url: '',
+      notes: str(e.notes, 500).trim(),
+      authType: platform === 'MCP' ? (e.authType === 'x-api-key' ? 'x-api-key' : 'bearer') : undefined
+    };
+    try { entry.url = validUrl(str(e.url, 2048)); } catch { invalidCount++; continue; }
+    if (!entry.name || !entry.password || (platform !== 'MCP' && !entry.username)) { invalidCount++; continue; }
+    out.push(entry);
+  }
+  invalidCount += Math.max(0, list.length - KS_MAX_ENTRIES);
+  return { entries: out, invalidCount };
+}
+
+const sameEntry = (a, b) => ['platform', 'name', 'username', 'password', 'url', 'notes', 'authType'].every(k => (a[k] ?? '') === (b[k] ?? ''));
+const sameAccount = (a, b) => a.platform === b.platform && a.username === b.username && a.url === b.url && a.password === b.password;
+
+let importArmTimer;
+function disarmImport() {
+  clearTimeout(importArmTimer);
+  const b = $('importBtn');
+  b.classList.remove('armed', 'danger');
+  b.querySelector('span').dataset.i18n = 'importBtn';
+  b.querySelector('span').textContent = t('importBtn');
+}
+
+async function doImport(event) {
+  event.preventDefault();
+  const pw = $('importPw');
+  pw.removeAttribute('aria-invalid');
+  if (!importFile) { toast(t('errNoFile'), 'error'); return; }
+  if (!pw.value) return invalid(pw, 'errPass');
+  const btn = $('importBtn');
+  if (importMode === 'replace' && !btn.classList.contains('armed')) {
+    btn.classList.add('armed', 'danger');
+    btn.querySelector('span').dataset.i18n = 'replaceConfirm';
+    btn.querySelector('span').textContent = t('replaceConfirm');
+    importArmTimer = setTimeout(disarmImport, 4000);
+    return;
+  }
+  clearTimeout(importArmTimer);
+  setBusy(btn, true);
+  try {
+    let opened;
+    try { opened = await decryptBlob(importFile.blob, pw.value); } catch { return invalid(pw, 'errKsPassword'); }
+    const { entries, invalidCount } = sanitizeEntries(opened.entries);
+    if (!entries.length) { toast(t('errEmpty'), 'error'); return; }
+    const before = vault;
+    let added = 0, skipped = 0;
+    if (importMode === 'replace') {
+      vault = entries;
+      added = entries.length;
+    } else {
+      const next = [...vault];
+      for (const e of entries) {
+        const byId = next.find(x => x.id === e.id);
+        if ((byId && sameEntry(byId, e)) || next.some(x => sameAccount(x, e))) { skipped++; continue; }
+        next.push(byId ? { ...e, id: crypto.randomUUID() } : e);
+        added++;
+      }
+      vault = next;
+    }
+    if (added > 0) {
+      try { await save(); } catch { vault = before; toast(t('importFailed'), 'error'); return; }
+    }
+    pw.value = '';
+    importFile = null;
+    let msg = importMode === 'replace' ? t('importReplaced', { n: added }) : t('importDone', { added, skipped });
+    if (invalidCount) msg += t('importInvalid', { n: invalidCount });
+    filter = 'all';
+    document.querySelectorAll('.tabs [data-filter]').forEach(x => x.setAttribute('aria-selected', String(x.dataset.filter === 'all')));
+    $('search').value = '';
+    render();
+    show('vaultView');
+    toast(msg);
+  } finally {
+    setBusy(btn, false);
+    disarmImport();
+  }
+}
+
 /* ================= 语言与主题 ================= */
 function renderLangMenu() {
   const menu = $('langMenu');
@@ -863,6 +1130,7 @@ $('setupForm').addEventListener('submit', async event => {
   try {
     if ((await chrome.storage.local.get('vault')).vault) { show('unlockView'); toast(t('vaultExists'), 'error'); return; }
     ({ key, salt, keyInfo } = await newMasterKey(pw));
+    knownIv = null;
     vault = [];
     await save();
     $('setupForm').reset();
@@ -889,7 +1157,7 @@ $('unlockForm').addEventListener('submit', async event => {
   setBusy(btn, true, t('unlocking'));
   try {
     const opened = await openVault(input.value);
-    vault = opened.entries; key = opened.key; salt = opened.salt; keyInfo = opened.keyInfo;
+    vault = opened.entries; key = opened.key; salt = opened.salt; keyInfo = opened.keyInfo; knownIv = opened.iv;
     let upgraded = null;
     if (opened.needsUpgrade) {
       label.dataset.i18n = 'upgrading';
@@ -917,6 +1185,13 @@ $('settingsBtn').addEventListener('click', openSettings);
 document.querySelectorAll('[data-back]').forEach(b => b.addEventListener('click', goBack));
 document.querySelectorAll('[data-go="changeView"]').forEach(b => b.addEventListener('click', openChange));
 document.querySelectorAll('[data-go="sitesView"]').forEach(b => b.addEventListener('click', openSites));
+document.querySelectorAll('[data-go="exportView"]').forEach(b => b.addEventListener('click', openExport));
+document.querySelectorAll('[data-go="importView"]').forEach(b => b.addEventListener('click', openImport));
+$('exportForm').addEventListener('submit', doExport);
+$('importForm').addEventListener('submit', doImport);
+$('openImportTab').addEventListener('click', openImportTab);
+$('ksFile').addEventListener('change', onFileChosen);
+document.querySelectorAll('[data-import-mode]').forEach(b => b.addEventListener('click', () => setImportMode(b.dataset.importMode)));
 document.querySelectorAll('[data-choice]').forEach(b => b.addEventListener('click', () => openChoice(b.dataset.choice)));
 $('revokeAllBtn').addEventListener('click', async () => {
   try {

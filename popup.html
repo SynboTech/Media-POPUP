@@ -32,6 +32,10 @@
     <symbol id="i-lang" viewBox="0 0 24 24"><path d="M3.5 5.5h9M8 3.5v2M10.5 5.5c-.8 3.6-3 6.4-6.5 8M6 8.5c1 2 2.6 3.6 4.8 4.6"/><path d="m12.5 20.5 4-9 4 9M14 17.5h5"/></symbol>
     <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></symbol>
     <symbol id="i-contrast" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 3.5v17a8.5 8.5 0 0 0 0-17z" fill="currentColor" stroke="none"/></symbol>
+    <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 4v11M7.5 10.5 12 15l4.5-4.5"/><path d="M5 19.5h14"/></symbol>
+    <symbol id="i-upload" viewBox="0 0 24 24"><path d="M12 15.5v-11M7.5 9 12 4.5 16.5 9"/><path d="M5 19.5h14"/></symbol>
+    <symbol id="i-file" viewBox="0 0 24 24"><path d="M13.5 3.5H7a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V9z"/><path d="M13.5 3.5V9H19"/><path d="M9 13.5h6M9 16.5h4"/></symbol>
+    <symbol id="i-external" viewBox="0 0 24 24"><path d="M14 4.5h5.5V10M19.5 4.5l-8 8"/><path d="M17.5 13.5v4a2 2 0 0 1-2 2h-9a2 2 0 0 1-2-2v-9a2 2 0 0 1 2-2h4"/></symbol>
     <symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 11v5.5M12 7.8v.01"/></symbol>
   </svg>
 
@@ -186,6 +190,13 @@
           </div>
         </div>
         <div class="set-group">
+          <h2 data-i18n="secBackup"></h2>
+          <div class="set-list">
+            <button class="set-row" type="button" data-go="exportView"><span class="set-ic"><svg><use href="#i-download"/></svg></span><span class="set-label" data-i18n="exportKs"></span><svg class="chev"><use href="#i-chevron"/></svg></button>
+            <button class="set-row" type="button" data-go="importView"><span class="set-ic"><svg><use href="#i-upload"/></svg></span><span class="set-label" data-i18n="importKs"></span><svg class="chev"><use href="#i-chevron"/></svg></button>
+          </div>
+        </div>
+        <div class="set-group">
           <h2 data-i18n="secPrefs"></h2>
           <div class="set-list">
             <button class="set-row" type="button" data-choice="language"><span class="set-ic"><svg><use href="#i-lang"/></svg></span><span class="set-label" data-i18n="language"></span><span class="set-val" id="langVal"></span><svg class="chev"><use href="#i-chevron"/></svg></button>
@@ -244,6 +255,71 @@
       <p class="page-hint" data-i18n="sitesHint"></p>
       <ul id="originList" class="set-list origin-list"></ul>
       <button id="revokeAllBtn" type="button" class="btn ghost danger block hidden"><span data-i18n="revokeAll"></span></button>
+    </section>
+
+    <!-- 三级：导出 Keystore -->
+    <section id="exportView" class="view hidden" data-parent="settingsView">
+      <nav class="nav">
+        <button class="nav-back" type="button" data-back><svg><use href="#i-back"/></svg><span data-i18n="settings"></span></button>
+        <h1 class="nav-title" data-i18n="navExport"></h1>
+      </nav>
+      <form id="exportForm" class="stack" novalidate>
+        <p class="page-hint" data-i18n="exportHint"></p>
+        <div class="ks-card">
+          <span class="ks-ic"><svg><use href="#i-file"/></svg></span>
+          <span class="ks-text"><strong id="exportName" class="mono"></strong><small><span data-i18n="vaultId"></span> <b id="exportVaultId" class="mono"></b> · <span id="exportKdf"></span></small></span>
+        </div>
+        <div class="field">
+          <label for="exportPw" data-i18n="masterPassword"></label>
+          <div class="input-wrap">
+            <input id="exportPw" type="password" autocomplete="current-password" required>
+            <button class="reveal" type="button" data-reveal="exportPw" data-i18n-aria="show"><svg><use href="#i-eye"/></svg></button>
+          </div>
+          <p class="help" data-i18n="exportPwHelp"></p>
+        </div>
+        <button id="exportBtn" class="btn primary block" type="submit"><svg><use href="#i-download"/></svg><span data-i18n="exportBtn"></span></button>
+      </form>
+    </section>
+
+    <!-- 三级：导入 Keystore（文件选择会关闭弹窗，因此在标签页中进行） -->
+    <section id="importView" class="view hidden" data-parent="settingsView">
+      <nav class="nav">
+        <button class="nav-back" type="button" data-back><svg><use href="#i-back"/></svg><span data-i18n="settings"></span></button>
+        <h1 class="nav-title" data-i18n="navImport"></h1>
+      </nav>
+      <p class="page-hint" data-i18n="importHint"></p>
+      <div id="importTabNote" class="stack">
+        <p class="note" data-i18n="importTabHint"></p>
+        <button id="openImportTab" class="btn primary block" type="button"><svg><use href="#i-external"/></svg><span data-i18n="openInTab"></span></button>
+      </div>
+      <form id="importForm" class="stack hidden" novalidate>
+        <div class="field">
+          <span class="label" data-i18n="ksFileLabel"></span>
+          <label class="file-pick">
+            <input id="ksFile" type="file" accept=".json,application/json" class="sr-only">
+            <span class="ks-ic"><svg><use href="#i-file"/></svg></span>
+            <span class="ks-text"><strong id="fileName"></strong><small id="fileInfo" class="help"></small></span>
+            <span class="file-btn" data-i18n="chooseFile"></span>
+          </label>
+        </div>
+        <div class="field">
+          <label for="importPw" data-i18n="ksPassword"></label>
+          <div class="input-wrap">
+            <input id="importPw" type="password" autocomplete="off" required>
+            <button class="reveal" type="button" data-reveal="importPw" data-i18n-aria="show"><svg><use href="#i-eye"/></svg></button>
+          </div>
+          <p class="help" data-i18n="ksPasswordHelp"></p>
+        </div>
+        <div class="field">
+          <span class="label" data-i18n="importMode"></span>
+          <div class="segmented small" role="radiogroup" data-i18n-aria="importMode">
+            <button type="button" role="radio" data-import-mode="merge" aria-checked="true"><span data-i18n="modeMerge"></span></button>
+            <button type="button" role="radio" data-import-mode="replace" aria-checked="false"><span data-i18n="modeReplace"></span></button>
+          </div>
+          <p class="help" id="importModeHelp"></p>
+        </div>
+        <button id="importBtn" class="btn primary block" type="submit"><svg><use href="#i-upload"/></svg><span data-i18n="importBtn"></span></button>
+      </form>
     </section>
 
     <!-- 三级：单选（语言 / 外观 / 自动锁定） -->

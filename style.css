@@ -303,6 +303,30 @@ button.set-row:focus-visible { box-shadow: inset var(--ring); }
 .origin-list .none { font-family: var(--sans); color: var(--muted); text-align: center; }
 #revokeAllBtn { margin-top: 12px; }
 
+/* ===== Keystore ===== */
+.ks-card, .file-pick {
+  display: flex; align-items: center; gap: 11px; padding: 11px 12px;
+  background: var(--surface); border: 1px solid var(--line); border-radius: 12px; box-shadow: var(--shadow);
+}
+.file-pick { cursor: pointer; border-style: dashed; border-color: var(--line-strong); transition: border-color .15s, background .15s; }
+.file-pick:hover { border-color: var(--ink-2); }
+.file-pick:focus-within { border-color: var(--ink); box-shadow: var(--ring); }
+.ks-ic { display: grid; place-items: center; width: 34px; height: 34px; border-radius: 9px; background: var(--surface-2); color: var(--ink-2); flex: none; }
+.ks-ic svg { width: 18px; height: 18px; }
+.ks-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.ks-text strong { font-size: 12px; font-weight: 600; overflow-wrap: anywhere; line-height: 1.4; }
+.ks-text small { font-size: 11.5px; color: var(--muted); }
+.ks-text b { font-weight: 600; color: var(--ink-2); }
+.file-btn { flex: none; height: 28px; padding: 0 10px; display: inline-flex; align-items: center; border-radius: 8px; border: 1px solid var(--line-strong); background: var(--surface); font-size: 12px; font-weight: 600; }
+.note { margin: 0; padding: 10px 12px; border-radius: 10px; background: var(--surface-2); color: var(--ink-2); font-size: 12px; line-height: 1.6; }
+#importView .page-hint, #exportView .page-hint { margin-bottom: 0; }
+#importView .page-hint { margin-bottom: 14px; }
+.ks-text strong.mono { word-break: break-all; }
+
+/* 在标签页中打开（导入时）：居中显示为卡片 */
+html[data-mode="tab"] { background: var(--bg); }
+html[data-mode="tab"] body { margin: 48px auto; border: 1px solid var(--line); border-radius: 16px; overflow: hidden; box-shadow: var(--shadow); }
+
 /* ===== Toast ===== */
 .toast {
   position: fixed; left: 50%; bottom: 14px; z-index: 10;
