@@ -25,6 +25,59 @@ const platformOf = id => id === 'MCP' ? MCP : (PLATFORMS.find(p => p.id === id) 
 const platformLabel = p => p.labelKey ? t(p.labelKey) : (p.label || p.id);
 const isDefaultUrl = url => !url || PLATFORMS.some(p => p.url && p.url === url);
 
+/* ================= 条目类型 =================
+ * 每个条目都有 kind：site（网站账户）| mcp | card（卡片）| system（系统账号）| note（安全笔记）。
+ * 1.6.0 及更早的条目没有 kind，按 platform 推断，无需迁移。 */
+const KINDS = ['site', 'mcp', 'card', 'system', 'note'];
+const kindOf = e => KINDS.includes(e?.kind) ? e.kind : (e?.platform === 'MCP' ? 'mcp' : 'site');
+const CARD_TYPES = [
+  { id: 'payment', key: 'ctPayment', icon: 'card', color: '#a8864f' },
+  { id: 'membership', key: 'ctMembership', icon: 'ticket', color: '#c2410c' },
+  { id: 'id', key: 'ctId', icon: 'idcard', color: '#2563eb' },
+  { id: 'other', key: 'ctOther', icon: 'card', color: 'var(--ink-2)' }
+];
+const SYS_TYPES = [
+  { id: 'computer', key: 'stComputer', icon: 'monitor', color: '#64748b' },
+  { id: 'server', key: 'stServer', icon: 'terminal', color: '#0f766e' },
+  { id: 'database', key: 'stDatabase', icon: 'database', color: '#7c3aed' },
+  { id: 'wifi', key: 'stWifi', icon: 'wifi', color: '#0284c7' },
+  { id: 'device', key: 'stDevice', icon: 'router', color: '#b45309' },
+  { id: 'other', key: 'stOther', icon: 'box', color: 'var(--ink-2)' }
+];
+const cardTypeOf = id => CARD_TYPES.find(c => c.id === id) || CARD_TYPES[3];
+const sysTypeOf = id => SYS_TYPES.find(s => s.id === id) || SYS_TYPES[5];
+const CARD_BRANDS = [
+  { name: 'Visa', mono: 'VISA', color: '#3b5bdb', re: /^4/ },
+  { name: 'Mastercard', mono: 'MC', color: '#eb001b', re: /^(5[1-5]|222[1-9]|22[3-9]\d|2[3-6]\d\d|27[01]\d|2720)/ },
+  { name: 'American Express', mono: 'AMEX', color: '#2e77bb', re: /^3[47]/ },
+  { name: 'UnionPay', mono: 'UP', color: '#d10429', re: /^62/ },
+  { name: 'JCB', mono: 'JCB', color: '#0b7a3e', re: /^35(2[89]|[3-8])/ },
+  { name: 'Discover', mono: 'DISC', color: '#f76f20', re: /^(6011|65|64[4-9])/ },
+  { name: 'Diners Club', mono: 'DC', color: '#0079be', re: /^3(0[0-5]|[689])/ }
+];
+// 单行字段去掉控制字符（含换行：粘贴到终端会被当作回车执行）；所有字段去掉双向文本覆盖字符（可让名称显示成别的样子）
+const BIDI_CONTROLS = /[\u202a-\u202e\u2066-\u2069]/g;
+const cleanLine = s => (typeof s === 'string' ? s : '').replace(/[\u0000-\u001f\u007f-\u009f]/g, '').replace(BIDI_CONTROLS, '');
+const cleanText = s => (typeof s === 'string' ? s : '').replace(/[\u0000-\u0008\u000b-\u001f\u007f-\u009f]/g, '').replace(BIDI_CONTROLS, '');
+const digitsOf = s => (s || '').replace(/[\s-]/g, '');
+const cardBrand = num => { const d = digitsOf(num); return /^\d{4,}$/.test(d) ? CARD_BRANDS.find(b => b.re.test(d)) || null : null; };
+function luhnOk(d) {
+  let sum = 0, alt = false;
+  for (let i = d.length - 1; i >= 0; i--) { let n = +d[i]; if (alt) { n *= 2; if (n > 9) n -= 9; } sum += n; alt = !alt; }
+  return sum % 10 === 0;
+}
+const maskNumber = num => num ? `•••• ${(num || '').replace(/\s/g, '').slice(-4)}` : '';
+const groupDigits = d => d.replace(/(.{4})(?=.)/g, '$1 ');
+const sysAddress = e => e.host ? (e.port ? `${e.host}:${e.port}` : e.host) : '';
+// 只在主机名和用户名都是安全字符时生成 SSH 命令，防止导入的数据把额外命令带进终端
+function sshCommand(e) {
+  const host = (e.host || '').trim(), user = (e.username || '').trim();
+  if (!/^[A-Za-z0-9\[][A-Za-z0-9._:\[\]-]*$/.test(host)) return null;
+  if (user && !/^[A-Za-z0-9_][A-Za-z0-9._-]*$/.test(user)) return null;
+  const port = e.port && Number(e.port) !== 22 ? `-p ${Number(e.port)} ` : '';
+  return `ssh ${port}${user ? user + '@' : ''}${host}`;
+}
+
 /* ================= 偏好（不含敏感数据，存 localStorage） ================= */
 const prefs = {
   get(k, d) { try { return localStorage.getItem(k) ?? d; } catch { return d; } },
@@ -42,11 +95,18 @@ let key = null;
 let salt = null;
 let editing = null;
 let filter = 'all';
-let form = { kind: 'site', platform: 'X', auth: 'bearer' };
+let form = { kind: 'site', platform: 'X', auth: 'bearer', cardType: 'payment', sysType: 'server' };
 let saving = Promise.resolve();
 let idleTimer = null;
 let currentView = null;
 let choiceKind = null;
+const PAGE_SIZE = 100;          // 列表每次渲染的条目数，避免大保险箱卡顿
+let renderLimit = PAGE_SIZE;
+let infoCache = new WeakMap();   // 条目 → 显示文字与搜索文本（切换语言时清空）
+let REVEAL_MS = 30000;           // “显示”的卡号、笔记在 30 秒后自动重新遮住
+let editorSnapshot = '';         // 打开编辑器时的表单状态，用于提示未保存的修改
+let discardArmed = false;
+let searchTimer = null;
 
 /* ================= 工具 ================= */
 const b64 = bytes => {
@@ -186,13 +246,16 @@ async function newMasterKey(password) {
   return { key: await deriveArgon2(password, s, ARGON2_DEFAULT), salt: s, keyInfo: { version: 3, kdf: argonKdf(ARGON2_DEFAULT) } };
 }
 
-async function writeVault() {
+async function writeVault(entries = vault, active = () => true) {
+  const session = key;
+  if (!session || !active()) throw Error('cancelled');
   const iv = crypto.getRandomValues(new Uint8Array(12));
   const v3 = keyInfo.version === 3;
   const aad = v3 ? aadV3(keyInfo.kdf) : aadV2(keyInfo.iterations);
-  const data = await crypto.subtle.encrypt({ name: 'AES-GCM', iv, additionalData: aad }, key, enc.encode(JSON.stringify({ entries: vault })));
+  const data = await crypto.subtle.encrypt({ name: 'AES-GCM', iv, additionalData: aad }, key, enc.encode(JSON.stringify({ entries })));
   // 写入前确认存储仍是本窗口最后看到的版本；否则说明其他窗口已修改，放弃写入并锁定，避免覆盖对方的数据
   const { vault: current } = await chrome.storage.local.get('vault');
+  if (key !== session || !active()) throw Error('cancelled');
   if ((current?.iv ?? null) !== knownIv) {
     setTimeout(() => lock('changedElsewhere'), 0);
     throw Object.assign(Error('conflict'), { conflict: true });
@@ -208,11 +271,12 @@ async function writeVault() {
       }
     });
   } catch (error) {
-    knownIv = previousIv;
+    if (key === session) knownIv = previousIv;
     throw error;
   }
 }
-const save = () => (saving = saving.catch(() => {}).then(writeVault));
+const save = (entries = vault, active) =>
+  (saving = saving.catch(() => {}).then(() => writeVault(entries, active)));
 
 // 校验并解密一个保险箱数据块（本机存储或导入的 Keystore 共用），兼容 v1 / v2 / v3
 async function decryptBlob(stored, password) {
@@ -291,6 +355,10 @@ function updateStatus() {
 }
 
 function show(name) {
+  if (currentView === 'editorView' && name !== currentView) clearEditor();
+  if (currentView === 'importView' && name !== currentView) resetImport();
+  if (currentView === 'changeView' && name !== currentView) $('changeForm').reset();
+  if (currentView === 'exportView' && name !== currentView) $('exportForm').reset();
   currentView = name;
   VIEWS.forEach(id => $(id).classList.toggle('hidden', id !== name));
   document.body.dataset.view = name;
@@ -305,8 +373,16 @@ function show(name) {
 function goBack() {
   const parent = $(currentView)?.dataset.parent;
   if (!parent) return false;
-  if (currentView === 'editorView') backToVault();
-  else if (parent === 'settingsView') openSettings();
+  if (currentView === 'editorView') {
+    // 有未保存的修改时，第一次返回只提醒，3 秒内再按一次才放弃
+    if (!discardArmed && editorState() !== editorSnapshot) {
+      discardArmed = true;
+      setTimeout(() => { discardArmed = false; }, 3000);
+      toast(t('unsavedChanges'), 'error');
+      return true;
+    }
+    backToVault();
+  } else if (parent === 'settingsView') openSettings();
   else { render(); show('vaultView'); }
   return true;
 }
@@ -314,7 +390,7 @@ function goBack() {
 function lock(noteKey, params) {
   key = null; salt = null; keyInfo = null; knownIv = null; vault = []; editing = null;
   importFile = null; $('exportPw').value = ''; $('importPw').value = '';
-  clearEditor();
+  if (currentView !== 'editorView') clearEditor();
   $('changeForm').reset();
   $('search').value = '';
   $('list').replaceChildren();
@@ -339,6 +415,7 @@ chrome.storage.onChanged.addListener((changes, area) => {
 });
 
 function enterVault() {
+  renderLimit = PAGE_SIZE;
   render();
   touch();
   if (pendingRoute === 'import') { pendingRoute = null; openImport(); return; }
@@ -349,35 +426,98 @@ function enterVault() {
 /* ================= 列表 ================= */
 function highlight(text, q) {
   const frag = document.createDocumentFragment();
-  const i = q ? text.toLocaleLowerCase().indexOf(q) : -1;
+  text = cleanLine(text);
+  const lower = text.toLocaleLowerCase();
+  // 个别字符小写后长度会变，此时下标对不上，宁可不高亮
+  const i = q && lower.length === text.length ? lower.indexOf(q) : -1;
   if (i < 0) { frag.append(text); return frag; }
   frag.append(text.slice(0, i), el('mark', { text: text.slice(i, i + q.length) }), text.slice(i + q.length));
   return frag;
 }
 
-function avatarFor(entry) {
-  const p = platformOf(entry.platform);
-  const a = el('span', { class: 'avatar', 'aria-hidden': 'true', text: p.mono || (entry.name || '?').trim().slice(0, 1).toUpperCase() });
-  a.style.setProperty('--c', p.color);
+// 列表行的说明文字与可搜索内容；卡号只露后四位，笔记只显示长度
+function itemInfo(e) {
+  const k = kindOf(e);
+  if (k === 'mcp') {
+    const host = hostOf(e.url);
+    return { small: ['MCP', e.username, host].filter(Boolean).join(' · '), hay: [e.name, e.username, e.notes, host, 'mcp'] };
+  }
+  if (k === 'card') {
+    const ct = cardTypeOf(e.cardType);
+    const brand = e.cardType === 'payment' ? cardBrand(e.number) : null;
+    const parts = [brand ? brand.name : t(ct.key), e.cardType === 'payment' ? null : e.issuer, maskNumber(e.number), e.cardType === 'payment' ? e.expiry : null];
+    return { small: parts.filter(Boolean).join(' · '), hay: [e.name, e.issuer, e.holder, t(ct.key), brand?.name, digitsOf(e.number).slice(-4)] };
+  }
+  if (k === 'system') {
+    const st = sysTypeOf(e.sysType);
+    const where = e.sysType === 'wifi' ? e.host : (e.username ? `${e.username}@${sysAddress(e)}` : sysAddress(e));
+    return { small: [t(st.key), where].filter(Boolean).join(' · '), hay: [e.name, e.host, e.username, e.notes, t(st.key)] };
+  }
+  if (k === 'note') {
+    return { small: `${t('noteSub')} · ${t('noteMeta', { n: (e.content || '').length })}`, hay: [e.name, t('noteSub')] };
+  }
+  const p = platformOf(e.platform);
+  return { small: `${platformLabel(p)} · ${e.username}`, hay: [e.platform, platformLabel(p), e.name, e.username, e.notes, hostOf(e.url)] };
+}
+
+function avatarFor(e) {
+  const k = kindOf(e);
+  let color, text = '', icon = null, tiny = false;
+  if (k === 'site' || k === 'mcp') {
+    const p = platformOf(k === 'mcp' ? 'MCP' : e.platform);
+    color = p.color;
+    text = p.mono || (e.name || '?').trim().slice(0, 1).toUpperCase();
+  } else if (k === 'card') {
+    const brand = e.cardType === 'payment' ? cardBrand(e.number) : null;
+    if (brand) { color = brand.color; text = brand.mono; tiny = brand.mono.length > 2; }
+    else { const ct = cardTypeOf(e.cardType); color = ct.color; icon = ct.icon; }
+  } else if (k === 'system') {
+    const st = sysTypeOf(e.sysType); color = st.color; icon = st.icon;
+  } else {
+    color = 'var(--accent)'; icon = 'note';
+  }
+  const a = el('span', { class: tiny ? 'avatar tiny' : 'avatar', 'aria-hidden': 'true' }, icon ? svgIcon(icon) : text);
+  a.style.setProperty('--c', color);
   return a;
+}
+
+function infoOf(e) {
+  let info = infoCache.get(e);
+  if (!info) {
+    info = itemInfo(e);
+    info.hayText = info.hay.filter(Boolean).join(' ').toLocaleLowerCase();
+    infoCache.set(e, info);
+  }
+  return info;
+}
+
+const FILTERS = [['all', 'tabAll'], ['site', 'tabSite'], ['mcp', 'tabMcp'], ['card', 'tabCard'], ['system', 'tabSystem'], ['note', 'tabNote']];
+function renderFilters() {
+  const counts = { all: vault.length };
+  for (const e of vault) { const k = kindOf(e); counts[k] = (counts[k] || 0) + 1; }
+  if (filter !== 'all' && !counts[filter]) filter = 'all';
+  const wrap = $('filters');
+  wrap.replaceChildren();
+  wrap.classList.toggle('hidden', !vault.length);
+  for (const [id, labelKey] of FILTERS) {
+    if (id !== 'all' && !counts[id]) continue;
+    const b = el('button', { type: 'button', role: 'tab', 'aria-selected': String(filter === id), 'data-filter': id }, t(labelKey), el('b', { text: String(counts[id] || 0) }));
+    b.addEventListener('click', () => { filter = id; renderLimit = PAGE_SIZE; render(); });
+    wrap.append(b);
+  }
 }
 
 function visibleEntries() {
   const q = $('search').value.trim().toLocaleLowerCase();
   return vault.filter(e => {
-    if (filter === 'mcp' && e.platform !== 'MCP') return false;
-    if (filter === 'site' && e.platform === 'MCP') return false;
-    return !q || `${e.platform} ${platformLabel(platformOf(e.platform))} ${e.name} ${e.username || ''} ${e.notes || ''} ${hostOf(e.url)}`.toLocaleLowerCase().includes(q);
+    if (filter !== 'all' && kindOf(e) !== filter) return false;
+    return !q || infoOf(e).hayText.includes(q);
   });
 }
 
 function render() {
   const q = $('search').value.trim().toLocaleLowerCase();
-  const mcpCount = vault.filter(e => e.platform === 'MCP').length;
-  $('cAll').textContent = vault.length;
-  $('cSite').textContent = vault.length - mcpCount;
-  $('cMcp').textContent = mcpCount;
-
+  renderFilters();
   const list = $('list');
   const openIds = new Set([...list.querySelectorAll('.item.open')].map(n => n.dataset.id));
   list.replaceChildren();
@@ -394,22 +534,29 @@ function render() {
     return;
   }
   const group = el('div', { class: 'group-list' });
-  for (const entry of entries) group.append(renderItem(entry, q, openIds.has(entry.id)));
+  const shown = entries.slice(0, renderLimit);
+  for (const entry of shown) group.append(renderItem(entry, q, openIds.has(entry.id)));
   list.append(group);
+  if (entries.length > shown.length) {
+    list.append(el('button', { class: 'more', type: 'button', onclick: () => { renderLimit += PAGE_SIZE; render(); } }, t('showMore', { n: entries.length - shown.length })));
+  }
 }
 
 function renderItem(entry, q, open) {
-  const isMcp = entry.platform === 'MCP';
-  const p = platformOf(entry.platform);
-  const sub = isMcp ? (entry.username ? `${entry.username} · ${hostOf(entry.url)}` : hostOf(entry.url)) : entry.username;
+  const k = kindOf(entry);
   const item = el('div', { class: open ? 'item open' : 'item' });
   item.dataset.id = entry.id;
   const detailsId = `d-${entry.id}`;
   const meta = el('button', { class: 'meta', type: 'button', 'aria-expanded': String(!!open), 'aria-controls': detailsId, title: t('showDetails') },
     el('strong', {}, highlight(entry.name, q)),
-    el('small', {}, highlight(`${isMcp ? 'MCP' : platformLabel(p)} · ${sub}`, q))
+    el('small', {}, highlight(infoOf(entry).small, q))
   );
-  meta.addEventListener('click', () => meta.setAttribute('aria-expanded', String(item.classList.toggle('open'))));
+  const hiders = [];
+  meta.addEventListener('click', () => {
+    const open = item.classList.toggle('open');
+    meta.setAttribute('aria-expanded', String(open));
+    if (!open) hiders.forEach(h => h());
+  });
 
   const iconBtn = (icon, label, fn) => {
     const b = el('button', { class: 'icon-btn', type: 'button', title: label, 'aria-label': label }, svgIcon(icon));
@@ -422,29 +569,86 @@ function renderItem(entry, q, open) {
     });
     return b;
   };
+  const pill = (label, title, fn) => {
+    const b = el('button', { class: 'pill', type: 'button', title }, label);
+    b.addEventListener('click', () => fn(b));
+    return b;
+  };
 
   const actions = el('div', { class: 'row-actions' });
-  if (isMcp) {
+  if (k === 'mcp') {
     actions.append(
       iconBtn('link', t('copyUrl'), () => copy(entry.url, 'lblUrl')),
       iconBtn('key', t('copyKey'), () => copy(entry.password, 'lblKey')),
-      el('button', { class: 'pill', type: 'button', title: t('copyConfigTitle'), onclick: () => copyConfig(entry) }, t('copyConfig'))
+      pill(t('copyConfig'), t('copyConfigTitle'), () => copyConfig(entry))
     );
-  } else {
-    const loginBtn = el('button', { class: 'pill', type: 'button', title: t('signInTitle', { host: hostOf(entry.url) }) }, t('signIn'));
-    loginBtn.addEventListener('click', () => login(entry, loginBtn));
+  } else if (k === 'site') {
     actions.append(
       iconBtn('user', t('copyUser'), () => copy(entry.username, 'lblLogin')),
       iconBtn('key', t('copyPass'), () => copy(entry.password, 'lblPassword')),
-      loginBtn
+      pill(t('signIn'), t('signInTitle', { host: hostOf(entry.url) }), b => login(entry, b))
     );
+  } else if (k === 'card') {
+    const pay = entry.cardType === 'payment';
+    if (pay && entry.cvv) actions.append(iconBtn('key', t('copyCvv'), () => copy(entry.cvv, 'lblCvv')));
+    if (entry.pin) actions.append(iconBtn('lock', t('copyPin'), () => copy(entry.pin, 'lblPin')));
+    actions.append(pill(t(pay ? 'copyCardNumber' : 'copyNumber'), t(pay ? 'copyCardNumber' : 'copyNumber'), () => copy(pay ? digitsOf(entry.number) : entry.number, 'lblNumber')));
+  } else if (k === 'system') {
+    if (entry.username) actions.append(iconBtn('user', t('copyUser'), () => copy(entry.username, 'lblLogin')));
+    actions.append(iconBtn('key', t('copyPass'), () => copy(entry.password, 'lblPassword')));
+    if (entry.sysType === 'server') {
+      actions.append(pill(t('copySsh'), t('copySshTitle'), async () => {
+        const cmd = sshCommand(entry);
+        if (cmd) return copy(cmd, 'lblSsh');
+        if (await copy(sysAddress(entry), 'lblAddress')) toast(t('sshUnsafe'));
+      }));
+    } else if (entry.sysType === 'wifi') {
+      actions.append(pill(t('copySsid'), t('copySsid'), () => copy(entry.host, 'lblSsid')));
+    } else {
+      actions.append(pill(t('copyAddress'), t('copyAddress'), () => copy(sysAddress(entry), 'lblAddress')));
+    }
+  } else {
+    actions.append(pill(t('copyContent'), t('copyContent'), () => copy(entry.content, 'lblContent')));
   }
 
   const dl = el('dl');
-  const add = (k, v, mono) => { if (v) dl.append(el('dt', { text: t(k) }), el('dd', { text: v, class: mono ? 'mono' : null })); };
-  add(isMcp ? 'dAddress' : 'dLoginPage', entry.url, true);
-  if (isMcp) add('dAuth', entry.authType === 'x-api-key' ? t('authXKeyHeader') : 'Authorization: Bearer');
-  add('dNotes', entry.notes);
+  // 只有备注按多行显示，其余字段一律按单行清理
+  const add = (labelKey, v, mono, multiline) => { if (v) dl.append(el('dt', { text: t(labelKey) }), el('dd', { text: (multiline ? cleanText : cleanLine)(String(v)), class: mono ? 'mono' : null })); };
+  // 敏感内容默认遮住，点“显示”才展开
+  const addSecret = (labelKey, masked, full, block) => {
+    if (!full) return;
+    const val = el(block ? 'div' : 'span', { text: masked, class: block ? 'note-body' : 'mono' });
+    const btn = el('button', { class: 'link reveal-link', type: 'button', text: t('show') });
+    let on = false, timer = null;
+    const setOn = next => {
+      on = next;
+      clearTimeout(timer);
+      val.textContent = on ? full : masked;
+      btn.textContent = t(on ? 'hide' : 'show');
+      if (on) timer = setTimeout(() => setOn(false), REVEAL_MS);
+    };
+    btn.addEventListener('click', () => setOn(!on));
+    hiders.push(() => setOn(false));
+    dl.append(el('dt', { text: t(labelKey) }), el('dd', {}, val, btn));
+  };
+  if (k === 'site' || k === 'mcp') {
+    add(k === 'mcp' ? 'dAddress' : 'dLoginPage', entry.url, true);
+    if (k === 'mcp') add('dAuth', entry.authType === 'x-api-key' ? t('authXKeyHeader') : 'Authorization: Bearer');
+  } else if (k === 'card') {
+    const brand = entry.cardType === 'payment' ? cardBrand(entry.number) : null;
+    add('dType', [t(cardTypeOf(entry.cardType).key), brand?.name].filter(Boolean).join(' · '));
+    add(entry.cardType === 'id' ? 'idName' : 'cardHolder', entry.holder);
+    addSecret('dNumber', maskNumber(entry.number), entry.cardType === 'payment' ? groupDigits(digitsOf(entry.number)) : entry.number);
+    add('expiry', entry.expiry, true);
+    add('dIssuer', entry.issuer);
+  } else if (k === 'system') {
+    add('dType', t(sysTypeOf(entry.sysType).key));
+    add(entry.sysType === 'wifi' ? 'lblSsid' : 'dAddress', sysAddress(entry), true);
+    add('dUser', entry.username, true);
+  } else {
+    addSecret('dContent', '••••••••', entry.content, true);
+  }
+  if (k !== 'note') add('dNotes', entry.notes, false, true);
   const details = el('div', { class: 'details', id: detailsId }, dl,
     el('button', { class: 'link', type: 'button', style: 'margin-top:8px', onclick: () => edit(entry) }, t('editThis')));
 
@@ -453,9 +657,11 @@ function renderItem(entry, q, open) {
 }
 
 /* ================= 操作 ================= */
+const SINGLE_LINE_COPIES = new Set(['lblLogin', 'lblUrl', 'lblSsid', 'lblAddress', 'lblSsh', 'lblNumber']);
 async function copy(value, labelKey) {
   try {
-    await navigator.clipboard.writeText(value || '');
+    // 账号、地址、号码等单行内容复制前去掉控制字符；密码和笔记原样复制
+    await navigator.clipboard.writeText(SINGLE_LINE_COPIES.has(labelKey) ? cleanLine(value) : (value || ''));
     toast(t('copied', { label: t(labelKey) }));
     return true;
   } catch {
@@ -515,6 +721,20 @@ function renderPlatformChips() {
   }
 }
 
+function renderTypeChips() {
+  const make = (wrapId, types, current, pick) => {
+    const wrap = $(wrapId);
+    wrap.replaceChildren();
+    for (const ty of types) {
+      const chip = el('button', { class: 'chip', type: 'button', role: 'radio', 'aria-checked': String(current === ty.id), 'data-type': ty.id }, svgIcon(ty.icon), t(ty.key));
+      chip.addEventListener('click', () => pick(ty.id));
+      wrap.append(chip);
+    }
+  };
+  make('cardTypes', CARD_TYPES, form.cardType, setCardType);
+  make('sysTypes', SYS_TYPES, form.sysType, setSysType);
+}
+
 function selectPlatform(id) {
   const prev = platformOf(form.platform);
   form.platform = id;
@@ -523,33 +743,85 @@ function selectPlatform(id) {
   $('platforms').querySelectorAll('.chip').forEach(c => c.setAttribute('aria-checked', String(c.dataset.platform === id)));
 }
 
+function setCardType(id) {
+  form.cardType = id;
+  $('cardTypes').querySelectorAll('.chip').forEach(c => c.setAttribute('aria-checked', String(c.dataset.type === id)));
+  applyVisibility();
+  applyKindLabels();
+  updateCardBrand();
+}
+
+function setSysType(id) {
+  form.sysType = id;
+  $('sysTypes').querySelectorAll('.chip').forEach(c => c.setAttribute('aria-checked', String(c.dataset.type === id)));
+  applyVisibility();
+  applyKindLabels();
+}
+
+// 按类型 / 卡片类型 / 系统类型显示对应字段
+function applyVisibility() {
+  document.querySelectorAll('#entryForm [data-for], #entryForm [data-card-for], #entryForm [data-sys-for]').forEach(n => {
+    const ok = (!n.dataset.for || n.dataset.for.split(' ').includes(form.kind))
+      && (!n.dataset.cardFor || n.dataset.cardFor.split(' ').includes(form.cardType))
+      && (!n.dataset.sysFor || n.dataset.sysFor.split(' ').includes(form.sysType));
+    n.classList.toggle('hidden', !ok);
+  });
+}
+
+const EDIT_TITLES = { site: 'editSite', mcp: 'editMcp', card: 'editCard', system: 'editSystem', note: 'editNote' };
 function applyKindLabels() {
-  const mcp = form.kind === 'mcp';
+  const k = form.kind;
+  const mcp = k === 'mcp';
   $('usernameLabel').textContent = t(mcp ? 'usernameMcp' : 'username');
   $('passwordLabel').textContent = t(mcp ? 'apiKey' : 'password');
   $('urlLabel').textContent = t(mcp ? 'mcpUrl' : 'loginUrl');
   $('username').placeholder = t(mcp ? 'usernamePhMcp' : 'usernamePh');
   $('password').placeholder = t(mcp ? 'apiKeyPh' : 'passwordPh');
   $('loginUrl').placeholder = mcp ? 'https://example.com/mcp' : 'https://example.com/login';
-  $('accountName').placeholder = t(mcp ? 'namePhMcp' : 'namePhSite');
-  $('editorTitle').textContent = t(editing ? 'editorEdit' : 'editorAdd');
+  $('accountName').placeholder = t({ site: 'namePhSite', mcp: 'namePhMcp', card: 'namePhCard', system: 'namePhSystem', note: 'namePhNote' }[k]);
+
+  const ct = form.cardType;
+  $('cardHolderLabel').textContent = t(ct === 'id' ? 'idName' : 'cardHolder');
+  $('cardNumberLabel').textContent = t({ payment: 'numPayment', membership: 'numMembership', id: 'numId', other: 'numOther' }[ct]);
+  $('cardIssuerLabel').textContent = t({ payment: 'issuerPayment', membership: 'issuerMembership', id: 'issuerId', other: 'issuerOther' }[ct]);
+  $('cardExpiry').placeholder = ct === 'payment' ? 'MM/YY' : t('expiryPhDate');
+  $('cardNumber').inputMode = ct === 'payment' ? 'numeric' : 'text';
+
+  const st = form.sysType;
+  $('sysHostLabel').textContent = t({ computer: 'hostComputer', server: 'hostServer', database: 'hostServer', wifi: 'hostWifi', device: 'hostDevice', other: 'hostOther' }[st]);
+  $('sysHost').placeholder = t({ computer: 'phHostComputer', server: 'phHostServer', database: 'phHostServer', wifi: 'phHostWifi', device: 'phHostDevice', other: 'phHostServer' }[st]);
+  $('sysPort').placeholder = { server: '22', database: '5432', device: '80' }[st] || '';
+
+  $('editorTitle').textContent = t(editing ? EDIT_TITLES[k] : 'editorAdd');
   $('saveBtn').querySelector('span').textContent = t(editing ? 'saveEdit' : 'saveNew');
   if (!$('urlHint').classList.contains('error')) resetUrlHint();
 }
 
 function setKind(kind) {
   form.kind = kind;
-  const mcp = kind === 'mcp';
-  document.querySelectorAll('[data-kind]').forEach(b => b.setAttribute('aria-checked', String(b.dataset.kind === kind)));
-  $('platformField').classList.toggle('hidden', mcp);
-  $('authField').classList.toggle('hidden', !mcp);
-  $('genBtn').classList.toggle('hidden', mcp);
-  $('password').closest('.input-wrap').classList.toggle('two', !mcp);
-  const url = $('loginUrl').value.trim();
-  if (mcp && isDefaultUrl(url)) $('loginUrl').value = '';
-  if (!mcp && !url) $('loginUrl').value = platformOf(form.platform).url;
+  document.querySelectorAll('#kindPicker [data-kind]').forEach(b => b.setAttribute('aria-checked', String(b.dataset.kind === kind)));
+  if (kind === 'site' || kind === 'mcp') {
+    const url = $('loginUrl').value.trim();
+    if (kind === 'mcp' && isDefaultUrl(url)) $('loginUrl').value = '';
+    if (kind === 'site' && !url) $('loginUrl').value = platformOf(form.platform).url;
+  }
+  applyVisibility();
   resetUrlHint();
   applyKindLabels();
+  updateCardBrand();
+}
+
+// 银行卡：识别卡组织，校验位不通过时提醒（不阻止保存）
+function updateCardBrand() {
+  const badge = $('cardBrand'), help = $('cardNumberHelp');
+  help.classList.remove('warn');
+  setMsg(help, null);
+  if (form.kind !== 'card' || form.cardType !== 'payment') { badge.classList.add('hidden'); return; }
+  const d = digitsOf($('cardNumber').value);
+  const brand = cardBrand(d);
+  badge.textContent = brand ? brand.mono : '';
+  badge.classList.toggle('hidden', !brand);
+  if (/^\d{12,19}$/.test(d) && !luhnOk(d)) { setMsg(help, 'warnLuhn'); help.classList.add('warn'); }
 }
 
 function resetUrlHint() {
@@ -563,8 +835,12 @@ function setAuth(auth) {
   document.querySelectorAll('[data-auth]').forEach(b => b.setAttribute('aria-checked', String(b.dataset.auth === auth)));
 }
 
+function isRevealed(input) {
+  return input.tagName === 'TEXTAREA' ? !input.classList.contains('masked') : input.type !== 'password';
+}
 function setReveal(input, visible) {
-  input.type = visible ? 'text' : 'password';
+  if (input.tagName === 'TEXTAREA') input.classList.toggle('masked', !visible);
+  else input.type = visible ? 'text' : 'password';
   const btn = document.querySelector(`[data-reveal="${input.id}"]`);
   if (btn) {
     btn.querySelector('use').setAttribute('href', visible ? '#i-eye-off' : '#i-eye');
@@ -573,11 +849,15 @@ function setReveal(input, visible) {
   }
 }
 
+const SECRET_INPUTS = ['password', 'cardCvv', 'cardPin', 'sysPass', 'noteContent'];
 function clearEditor() {
+  editorSnapshot = '';
+  discardArmed = false;
   $('entryForm').reset();
-  $('password').value = '';
-  setReveal($('password'), false);
+  SECRET_INPUTS.forEach(id => { $(id).value = ''; setReveal($(id), false); });
   $('entryForm').querySelectorAll('[aria-invalid]').forEach(i => i.removeAttribute('aria-invalid'));
+  setMsg($('cardNumberHelp'), null);
+  $('cardBrand').classList.add('hidden');
   disarmDelete();
   editing = null;
 }
@@ -585,24 +865,55 @@ function clearEditor() {
 function edit(entry = null) {
   clearEditor();
   editing = entry?.id ?? null;
-  const isMcp = entry?.platform === 'MCP';
-  form = { kind: isMcp ? 'mcp' : 'site', platform: isMcp ? 'X' : (entry?.platform ?? 'X'), auth: entry?.authType ?? 'bearer' };
-  $('accountName').value = entry?.name ?? '';
-  $('username').value = entry?.username ?? '';
-  $('password').value = entry?.password ?? '';
-  $('loginUrl').value = entry?.url ?? platformOf(form.platform).url;
-  $('notes').value = entry?.notes ?? '';
+  const kind = entry ? kindOf(entry) : (KINDS.includes(filter) ? filter : 'site');
+  form = {
+    kind,
+    platform: kind === 'site' && entry ? (entry.platform ?? 'X') : 'X',
+    auth: entry?.authType ?? 'bearer',
+    cardType: CARD_TYPES.some(c => c.id === entry?.cardType) ? entry.cardType : 'payment',
+    sysType: SYS_TYPES.some(s => s.id === entry?.sysType) ? entry.sysType : 'server'
+  };
+  const v = (field, fallback = '') => (entry && entry[field] != null ? String(entry[field]) : fallback);
+  $('accountName').value = v('name');
+  $('notes').value = v('notes');
+  if (kind === 'site' || kind === 'mcp') {
+    $('username').value = v('username');
+    $('password').value = v('password');
+  }
+  $('loginUrl').value = (kind === 'site' || kind === 'mcp') && entry ? v('url') : (kind === 'site' ? platformOf(form.platform).url : '');
+  if (kind === 'card') {
+    $('cardHolder').value = v('holder');
+    $('cardNumber').value = form.cardType === 'payment' ? groupDigits(digitsOf(v('number'))) : v('number');
+    $('cardExpiry').value = v('expiry');
+    $('cardCvv').value = v('cvv');
+    $('cardPin').value = v('pin');
+    $('cardIssuer').value = v('issuer');
+  }
+  if (kind === 'system') {
+    $('sysHost').value = v('host');
+    $('sysPort').value = v('port');
+    $('sysUser').value = v('username');
+    $('sysPass').value = v('password');
+  }
+  if (kind === 'note') $('noteContent').value = v('content');
   renderPlatformChips();
-  setKind(form.kind);
+  renderTypeChips();
+  setKind(kind);
   setAuth(form.auth);
+  $('kindPicker').classList.toggle('hidden', !!entry);
   $('deleteBtn').classList.toggle('hidden', !entry);
   show('editorView');
   $('entryForm').scrollTop = 0;
   $('accountName').focus();
+  discardArmed = false;
+  editorSnapshot = editorState();
+}
+
+function editorState() {
+  return JSON.stringify([form, ...[...$('entryForm').querySelectorAll('input, textarea')].map(i => i.value)]);
 }
 
 function backToVault() {
-  clearEditor();
   render();
   show('vaultView');
   $('search').focus();
@@ -615,27 +926,69 @@ function invalid(input, msgKey) {
   return false;
 }
 
+// 按类型读取并校验表单；返回条目，或在出错时返回 null
+function readEntry() {
+  const k = form.kind;
+  const line = id => cleanLine($(id).value).trim();
+  const name = line('accountName');
+  if (!name) return invalid($('accountName'), 'errName') && null;
+  const entry = { id: editing ?? crypto.randomUUID(), kind: k, name };
+  const notes = cleanText($('notes').value).trim();
+
+  if (k === 'site' || k === 'mcp') {
+    const mcp = k === 'mcp';
+    const username = line('username');
+    const password = $('password').value;
+    if (!mcp && !username) return invalid($('username'), 'errUser') && null;
+    if (!password) return invalid($('password'), mcp ? 'errKey' : 'errPass') && null;
+    let url;
+    try { url = validUrl($('loginUrl').value.trim()); } catch (e) { return invalid($('loginUrl'), '!' + e.message) && null; }
+    return Object.assign(entry, { platform: mcp ? 'MCP' : form.platform, username, password, url, notes, authType: mcp ? form.auth : undefined });
+  }
+
+  if (k === 'card') {
+    const ct = form.cardType;
+    let number = line('cardNumber');
+    if (!number) return invalid($('cardNumber'), 'errNumber') && null;
+    if (ct === 'payment') {
+      number = digitsOf(number);
+      if (!/^\d{12,19}$/.test(number)) return invalid($('cardNumber'), 'errCardNumber') && null;
+    }
+    const expiry = line('cardExpiry');
+    if (ct === 'payment' && expiry && !/^(0[1-9]|1[0-2])\/\d{2}$/.test(expiry)) return invalid($('cardExpiry'), 'errExpiry') && null;
+    const cvv = ct === 'payment' ? $('cardCvv').value.trim() : '';
+    if (cvv && !/^\d{3,4}$/.test(cvv)) return invalid($('cardCvv'), 'errCvv') && null;
+    const pin = ct === 'payment' || ct === 'membership' ? $('cardPin').value.trim() : '';
+    if (pin && !/^\d{4,12}$/.test(pin)) return invalid($('cardPin'), 'errPin') && null;
+    return Object.assign(entry, { cardType: ct, holder: line('cardHolder'), number, expiry, cvv, pin, issuer: line('cardIssuer'), notes });
+  }
+
+  if (k === 'system') {
+    const st = form.sysType;
+    const host = line('sysHost');
+    if (!host) return invalid($('sysHost'), st === 'wifi' ? 'errSsid' : 'errHost') && null;
+    let port = '';
+    if (!['computer', 'wifi'].includes(st) && $('sysPort').value.trim()) {
+      port = Number($('sysPort').value.trim());
+      if (!Number.isInteger(port) || port < 1 || port > 65535) return invalid($('sysPort'), 'errPort') && null;
+    }
+    const password = $('sysPass').value;
+    if (!password) return invalid($('sysPass'), 'errPass') && null;
+    return Object.assign(entry, { sysType: st, host, port, username: st === 'wifi' ? '' : line('sysUser'), password, notes });
+  }
+
+  const content = cleanText($('noteContent').value);
+  if (!content.trim()) return invalid($('noteContent'), 'errContent') && null;
+  return Object.assign(entry, { content });
+}
+
 async function submitEntry(event) {
   event.preventDefault();
   $('entryForm').querySelectorAll('[aria-invalid]').forEach(i => i.removeAttribute('aria-invalid'));
-  const mcp = form.kind === 'mcp';
-  const name = $('accountName').value.trim();
-  const username = $('username').value.trim();
-  const password = $('password').value;
-  if (!name) return invalid($('accountName'), 'errName');
-  if (!mcp && !username) return invalid($('username'), 'errUser');
-  if (!password) return invalid($('password'), mcp ? 'errKey' : 'errPass');
-  let url;
-  try { url = validUrl($('loginUrl').value.trim()); } catch (e) { return invalid($('loginUrl'), '!' + e.message); }
-
-  const entry = {
-    id: editing ?? crypto.randomUUID(),
-    platform: mcp ? 'MCP' : form.platform,
-    name, username, password, url,
-    notes: $('notes').value.trim(),
-    authType: mcp ? form.auth : undefined
-  };
+  const entry = readEntry();
+  if (!entry) return;
   const before = vault;
+  if (!editing && vault.length >= KS_MAX_ENTRIES) return toast(t('tooMany'), 'error');
   const isNew = !vault.some(e => e.id === entry.id);
   vault = isNew ? [...vault, entry] : vault.map(e => e.id === entry.id ? entry : e);
   const btn = $('saveBtn');
@@ -872,9 +1225,12 @@ async function doExport(event) {
       vaultId,
       vault: { version: stored.version, kdf: stored.kdf, salt: stored.salt, iv: stored.iv, data: stored.data }
     };
+    const json = JSON.stringify(payload);
+    if (verified.entries.length > KS_MAX_ENTRIES) return toast(t('tooMany'), 'error');
+    if (enc.encode(json).length > KS_MAX_BYTES) return toast(t('errTooLarge'), 'error');
     const name = keystoreFileName(now, vaultId);
     // 用 data: URL 而非 blob: URL，弹窗在“另存为”对话框出现时关闭也不会让下载失效
-    const a = el('a', { href: 'data:application/json;charset=utf-8,' + encodeURIComponent(JSON.stringify(payload, null, 2)), download: name });
+    const a = el('a', { href: 'data:application/json;charset=utf-8,' + encodeURIComponent(json), download: name });
     document.body.append(a);
     a.click();
     a.remove();
@@ -913,6 +1269,7 @@ function openImportTab() {
 }
 
 function setImportMode(mode) {
+  if ($('importBtn').disabled && importFile) return;
   importMode = mode;
   document.querySelectorAll('[data-import-mode]').forEach(b => b.setAttribute('aria-checked', String(b.dataset.importMode === mode)));
   setMsg($('importModeHelp'), mode === 'replace' ? 'replaceHelp' : 'mergeHelp');
@@ -927,6 +1284,9 @@ function fileError(key) {
 
 // 读取并校验 Keystore 文件的外层结构（尚未解密）
 async function onFileChosen() {
+  importFile = null;
+  disarmImport();
+  setMsg($('fileInfo'), null);
   const file = $('ksFile').files[0];
   $('fileInfo').classList.remove('error');
   if (!file) { resetImport(); return; }
@@ -934,13 +1294,15 @@ async function onFileChosen() {
   delete $('fileName').dataset.msg;
   if (file.size > KS_MAX_BYTES) return fileError('errTooLarge');
   let obj;
-  try { obj = JSON.parse(await file.text()); } catch { return fileError('errBadFile'); }
+  const selected = () => currentView === 'importView' && $('ksFile').files[0] === file;
+  try { obj = JSON.parse(await file.text()); } catch { if (selected()) fileError('errBadFile'); return; }
+  if (!selected()) return;
   const v = obj?.vault;
   if (obj?.format !== KS_FORMAT || obj.formatVersion !== KS_FORMAT_VERSION || !v || typeof v !== 'object' ||
       ![1, 2, 3].includes(v.version) || !['salt', 'iv', 'data'].every(f => typeof v[f] === 'string' && /^[A-Za-z0-9+/]*={0,2}$/.test(v[f]))) {
     return fileError('errBadFile');
   }
-  const when = new Date(obj.exportedAt);
+  const when = new Date(typeof obj.exportedAt === 'string' ? obj.exportedAt : NaN);
   const date = isNaN(when) ? '?' : when.toLocaleString(currentLang, { dateStyle: 'medium', timeStyle: 'short' });
   const app = `Media POPUP ${typeof obj.appVersion === 'string' ? obj.appVersion.slice(0, 20) : ''}`.trim();
   importFile = { blob: { version: v.version, kdf: v.kdf, salt: v.salt, iv: v.iv, data: v.data } };
@@ -948,35 +1310,90 @@ async function onFileChosen() {
   $('importPw').focus();
 }
 
-// 清洗导入的条目：只保留已知字段，限制长度，丢弃不合格条目
-const KNOWN_PLATFORMS = new Set([...PLATFORMS.map(p => p.id), 'MCP']);
+// 清洗导入的条目：按类型只保留已知字段，限制长度，丢弃不合格条目
+const KNOWN_PLATFORMS = new Set(PLATFORMS.map(p => p.id));
+function uniqueIds(entries) {
+  const seen = new Set();
+  return entries.map(entry => {
+    let id = entry.id;
+    if (typeof id !== 'string' || !/^[\w-]{1,64}$/.test(id) || seen.has(id)) {
+      do { id = crypto.randomUUID(); } while (seen.has(id));
+    }
+    seen.add(id);
+    return id === entry.id ? entry : { ...entry, id };
+  });
+}
+
 function sanitizeEntries(list) {
   const out = [];
   let invalidCount = 0;
+  const str = (v, max) => cleanLine(v).slice(0, max);
+  const multi = (v, max) => cleanText(v).slice(0, max).trim();
+  const secret = (v, max) => (typeof v === 'string' && v.length <= max ? v : '');
   for (const e of list.slice(0, KS_MAX_ENTRIES)) {
-    const str = (v, max) => (typeof v === 'string' ? v : '').slice(0, max);
-    if (!e || typeof e !== 'object') { invalidCount++; continue; }
-    const platform = KNOWN_PLATFORMS.has(e.platform) ? e.platform : '其他';
-    const entry = {
-      id: /^[\w-]{1,64}$/.test(e.id) ? e.id : crypto.randomUUID(),
-      platform,
-      name: str(e.name, 80).trim(),
-      username: str(e.username, 200).trim(),
-      password: typeof e.password === 'string' && e.password.length <= 4096 ? e.password : '',
-      url: '',
-      notes: str(e.notes, 500).trim(),
-      authType: platform === 'MCP' ? (e.authType === 'x-api-key' ? 'x-api-key' : 'bearer') : undefined
-    };
-    try { entry.url = validUrl(str(e.url, 2048)); } catch { invalidCount++; continue; }
-    if (!entry.name || !entry.password || (platform !== 'MCP' && !entry.username)) { invalidCount++; continue; }
+    if (!e || typeof e !== 'object' || Array.isArray(e)) { invalidCount++; continue; }
+    const kind = kindOf(e);
+    const base = { id: e.id, kind, name: str(e.name, 80).trim() };
+    let entry = null;
+    try {
+      if (kind === 'site' || kind === 'mcp') {
+        entry = {
+          ...base,
+          platform: kind === 'mcp' ? 'MCP' : (KNOWN_PLATFORMS.has(e.platform) ? e.platform : '其他'),
+          username: str(e.username, 200).trim(),
+          password: secret(e.password, KS_MAX_BYTES),
+          url: validUrl(cleanLine(e.url)),
+          notes: multi(e.notes, 500),
+          authType: kind === 'mcp' ? (e.authType === 'x-api-key' ? 'x-api-key' : 'bearer') : undefined
+        };
+        if (!entry.password || (kind === 'site' && !entry.username)) entry = null;
+      } else if (kind === 'card') {
+        const cardType = CARD_TYPES.some(c => c.id === e.cardType) ? e.cardType : 'other';
+        entry = {
+          ...base, cardType,
+          holder: str(e.holder, 100).trim(),
+          number: str(e.number, 64).trim(),
+          expiry: str(e.expiry, 20).trim(),
+          cvv: cardType === 'payment' ? secret(e.cvv, 8) : '',
+          pin: cardType === 'payment' || cardType === 'membership' ? secret(e.pin, 16) : '',
+          issuer: str(e.issuer, 80).trim(),
+          notes: multi(e.notes, 500)
+        };
+        if (!entry.number) entry = null;
+      } else if (kind === 'system') {
+        const sysType = SYS_TYPES.some(s => s.id === e.sysType) ? e.sysType : 'other';
+        entry = {
+          ...base, sysType,
+          host: str(e.host, 255).trim(),
+          port: !['computer', 'wifi'].includes(sysType) && Number.isInteger(e.port) && e.port >= 1 && e.port <= 65535 ? e.port : '',
+          username: sysType === 'wifi' ? '' : str(e.username, 200).trim(),
+          password: secret(e.password, KS_MAX_BYTES),
+          notes: multi(e.notes, 500)
+        };
+        if (!entry.host || !entry.password) entry = null;
+      } else {
+        const content = cleanText(secret(e.content, 10000));
+        entry = content.trim() ? { ...base, content } : null;
+      }
+    } catch { entry = null; }
+    if (!entry || !entry.name) { invalidCount++; continue; }
     out.push(entry);
   }
   invalidCount += Math.max(0, list.length - KS_MAX_ENTRIES);
-  return { entries: out, invalidCount };
+  return { entries: uniqueIds(out), invalidCount };
 }
 
-const sameEntry = (a, b) => ['platform', 'name', 'username', 'password', 'url', 'notes', 'authType'].every(k => (a[k] ?? '') === (b[k] ?? ''));
-const sameAccount = (a, b) => a.platform === b.platform && a.username === b.username && a.url === b.url && a.password === b.password;
+const ENTRY_FIELDS = ['platform', 'name', 'username', 'password', 'url', 'notes', 'authType', 'cardType', 'holder', 'number', 'expiry', 'cvv', 'pin', 'issuer', 'sysType', 'host', 'port', 'content'];
+const sameEntry = (a, b) => kindOf(a) === kindOf(b) && ENTRY_FIELDS.every(k => String(a[k] ?? '') === String(b[k] ?? ''));
+// “同一个账户”的判断随类型不同
+function sameAccount(a, b) {
+  const k = kindOf(a);
+  if (k !== kindOf(b)) return false;
+  if (k === 'card') return a.cardType === b.cardType && digitsOf(a.number) === digitsOf(b.number);
+  if (k === 'system') return a.sysType === b.sysType && a.host === b.host && String(a.port ?? '') === String(b.port ?? '') && (a.username ?? '') === (b.username ?? '');
+  if (k === 'note') return a.name === b.name && a.content === b.content;
+  return a.platform === b.platform && a.username === b.username && a.url === b.url && a.password === b.password;
+}
 
 let importArmTimer;
 function disarmImport() {
@@ -994,7 +1411,10 @@ async function doImport(event) {
   if (!importFile) { toast(t('errNoFile'), 'error'); return; }
   if (!pw.value) return invalid(pw, 'errPass');
   const btn = $('importBtn');
-  if (importMode === 'replace' && !btn.classList.contains('armed')) {
+  if (btn.disabled || !key || currentView !== 'importView') return;
+  const file = importFile, session = key, replace = importMode === 'replace';
+  const active = () => key === session && file === importFile && currentView === 'importView';
+  if (replace && !btn.classList.contains('armed')) {
     btn.classList.add('armed', 'danger');
     btn.querySelector('span').dataset.i18n = 'replaceConfirm';
     btn.querySelector('span').textContent = t('replaceConfirm');
@@ -1003,40 +1423,54 @@ async function doImport(event) {
   }
   clearTimeout(importArmTimer);
   setBusy(btn, true);
+  const controls = document.querySelectorAll('#ksFile, [data-import-mode]');
+  controls.forEach(el => { el.disabled = true; });
   try {
     let opened;
-    try { opened = await decryptBlob(importFile.blob, pw.value); } catch { return invalid(pw, 'errKsPassword'); }
+    try { opened = await decryptBlob(file.blob, pw.value); }
+    catch { if (active()) invalid(pw, 'errKsPassword'); return; }
+    if (!active()) return;
+    if (opened.entries.length > KS_MAX_ENTRIES) return toast(t('tooMany'), 'error');
     const { entries, invalidCount } = sanitizeEntries(opened.entries);
     if (!entries.length) { toast(t('errEmpty'), 'error'); return; }
-    const before = vault;
-    let added = 0, skipped = 0;
-    if (importMode === 'replace') {
-      vault = entries;
+    let next = entries, added = 0, skipped = 0;
+    if (replace) {
+      // Only ID repairs are allowed to change existing fields during replacement.
+      if (invalidCount || entries.some((entry, i) => Object.entries(opened.entries[i]).some(
+        ([field, value]) => field !== 'id' && value !== entry[field]
+      ))) return toast(t('lossyBackup'), 'error');
       added = entries.length;
     } else {
-      const next = [...vault];
+      next = [...vault];
       for (const e of entries) {
         const byId = next.find(x => x.id === e.id);
         if ((byId && sameEntry(byId, e)) || next.some(x => sameAccount(x, e))) { skipped++; continue; }
         next.push(byId ? { ...e, id: crypto.randomUUID() } : e);
         added++;
       }
-      vault = next;
     }
+    if (next.length > KS_MAX_ENTRIES) return toast(t('tooMany'), 'error');
     if (added > 0) {
-      try { await save(); } catch { vault = before; toast(t('importFailed'), 'error'); return; }
+      try { await save(next, active); }
+      catch { if (active()) toast(t('importFailed'), 'error'); return; }
+      if (!active()) {
+        if (key === session) lock('changedElsewhere');
+        return;
+      }
+      vault = next;
     }
     pw.value = '';
     importFile = null;
-    let msg = importMode === 'replace' ? t('importReplaced', { n: added }) : t('importDone', { added, skipped });
+    let msg = replace ? t('importReplaced', { n: added }) : t('importDone', { added, skipped });
     if (invalidCount) msg += t('importInvalid', { n: invalidCount });
     filter = 'all';
-    document.querySelectorAll('.tabs [data-filter]').forEach(x => x.setAttribute('aria-selected', String(x.dataset.filter === 'all')));
+    renderLimit = PAGE_SIZE;
     $('search').value = '';
     render();
     show('vaultView');
     toast(msg);
   } finally {
+    controls.forEach(el => { el.disabled = false; });
     setBusy(btn, false);
     disarmImport();
   }
@@ -1087,10 +1521,11 @@ function applyTheme(theme, announce, persist = true) {
 function refreshI18n() {
   applyI18n();
   refreshMsgs();
+  infoCache = new WeakMap();
   $('langCode').textContent = LANGS.find(l => l.id === currentLang)?.short ?? '';
   updateStatus();
   if (key) render();
-  if (currentView === 'editorView') { renderPlatformChips(); applyKindLabels(); }
+  if (currentView === 'editorView') { renderPlatformChips(); renderTypeChips(); applyKindLabels(); updateCardBrand(); }
   if (currentView === 'settingsView') refreshSettingValues();
   if (currentView === 'sitesView') renderOrigins();
   if (currentView === 'choiceView') renderChoice();
@@ -1102,7 +1537,7 @@ function refreshI18n() {
 document.querySelectorAll('[data-reveal]').forEach(btn => {
   btn.addEventListener('click', () => {
     const input = $(btn.dataset.reveal);
-    setReveal(input, input.type === 'password');
+    setReveal(input, !isRevealed(input));
     input.focus();
   });
 });
@@ -1157,7 +1592,7 @@ $('unlockForm').addEventListener('submit', async event => {
   setBusy(btn, true, t('unlocking'));
   try {
     const opened = await openVault(input.value);
-    vault = opened.entries; key = opened.key; salt = opened.salt; keyInfo = opened.keyInfo; knownIv = opened.iv;
+    vault = uniqueIds(opened.entries); key = opened.key; salt = opened.salt; keyInfo = opened.keyInfo; knownIv = opened.iv;
     let upgraded = null;
     if (opened.needsUpgrade) {
       label.dataset.i18n = 'upgrading';
@@ -1211,24 +1646,35 @@ document.addEventListener('click', e => { if (!e.target.closest('.menu-wrap')) c
 $('themeBtn').addEventListener('click', () => applyTheme(currentTheme() === 'dark' ? 'light' : 'dark'));
 
 $('addBtn').addEventListener('click', () => edit());
-$('search').addEventListener('input', render);
+$('search').addEventListener('input', () => {
+  renderLimit = PAGE_SIZE;
+  clearTimeout(searchTimer);
+  if (vault.length > 300) searchTimer = setTimeout(render, 120);
+  else render();
+});
 $('search').addEventListener('keydown', e => {
-  if (e.key !== 'Enter' || visibleEntries().length !== 1) return;
+  if (e.key !== 'Enter') return;
+  clearTimeout(searchTimer);
+  render();
+  if (visibleEntries().length !== 1) return;
   $('list').querySelector('.pill')?.click();
 });
-document.querySelectorAll('.tabs [data-filter]').forEach(tab => {
-  tab.addEventListener('click', () => {
-    filter = tab.dataset.filter;
-    document.querySelectorAll('.tabs [data-filter]').forEach(x => x.setAttribute('aria-selected', String(x === tab)));
-    render();
-  });
-});
-document.querySelectorAll('[data-kind]').forEach(b => b.addEventListener('click', () => setKind(b.dataset.kind)));
+document.querySelectorAll('#kindPicker [data-kind]').forEach(b => b.addEventListener('click', () => setKind(b.dataset.kind)));
 document.querySelectorAll('[data-auth]').forEach(b => b.addEventListener('click', () => setAuth(b.dataset.auth)));
-$('genBtn').addEventListener('click', () => {
-  $('password').value = generatePassword();
-  setReveal($('password'), true);
+document.querySelectorAll('[data-gen]').forEach(b => b.addEventListener('click', () => {
+  const input = $(b.dataset.gen);
+  input.value = generatePassword();
+  setReveal(input, true);
   toast(t('generated'));
+}));
+$('cardNumber').addEventListener('input', updateCardBrand);
+$('cardNumber').addEventListener('blur', () => {
+  const d = digitsOf($('cardNumber').value);
+  if (form.cardType === 'payment' && /^\d{12,19}$/.test(d)) $('cardNumber').value = groupDigits(d);
+});
+$('cardExpiry').addEventListener('blur', () => {
+  const m = $('cardExpiry').value.trim().match(/^(\d{1,2})\s*[\/\-.]?\s*(\d{2})$/);
+  if (form.cardType === 'payment' && m) $('cardExpiry').value = `${m[1].padStart(2, '0')}/${m[2]}`;
 });
 $('loginUrl').addEventListener('blur', () => {
   const v = $('loginUrl').value.trim();

@@ -1,8 +1,8 @@
 # Media POPUP
 
-**Your media accounts and MCP connections, one click away.**
+**Your media accounts, MCP connections, cards and system logins, one click away.**
 
-Media POPUP is a small, open-source browser extension for people who manage multiple publishing, social, and AI tool accounts. Keep website links, sign-in details, and MCP API keys together in an encrypted local vault. Open it from the toolbar whenever you need it.
+Media POPUP is a small, open-source browser extension for people who manage multiple publishing, social, and AI tool accounts. Keep website sign-ins, MCP API keys, cards, system accounts and private notes together in an encrypted local vault. Open it from the toolbar whenever you need it.
 
 ![Media POPUP: the account list with one-click sign-in, copy buttons and MCP entries](docs/screenshots/media-popup-01-hero.png)
 
@@ -15,6 +15,7 @@ Media POPUP is a small, open-source browser extension for people who manage mult
 - **Sign in with fewer steps.** For supported single-page forms, request access to that site, open its login page, and let the extension attempt to fill and submit. You remain in control of the browser permission.
 - **Connect AI tools.** Store an HTTPS MCP endpoint and API key, then copy a `mcpServers` configuration with either a Bearer token or an `X-API-Key` header.
 - **Manage access.** Review and revoke previously granted website permissions in Settings.
+- **Store more than logins.** Save bank and membership cards, ID documents, computer, server, database and Wi-Fi logins, and secure notes. Each type has its own fields and copy buttons.
 - **Back up your vault.** Export an encrypted keystore file, then import it after a reinstall or in another browser.
 
 ## Take a quick tour
@@ -43,6 +44,18 @@ Settings is a short menu. Changing your master password, reviewing site access, 
 
 ![The Settings menu, the Appearance page and the Site access page](docs/screenshots/media-popup-06-settings.png)
 
+## What you can store
+
+| Type | Kinds | Fields | Quick actions |
+|---|---|---|---|
+| Website account | X, Instagram, Facebook, TikTok, YouTube, LinkedIn, Reddit, Weibo, RED, other | Login, password, sign-in URL | Copy login or password, **Sign in** |
+| MCP service | — | Service ID, API key, HTTPS endpoint, auth header | Copy URL, key or `mcpServers` config |
+| Card | Bank card, membership card, ID document, other | Holder, number, expiry, security code, PIN, issuer | Copy number, security code or PIN |
+| System account | Computer, server, database, Wi-Fi, router or device, other | Address or network name, port, username, password | Copy SSH command (servers), address or network name, username, password |
+| Secure note | — | Free text, up to 10,000 characters | Copy content |
+
+Bank card numbers are checked for length and checksum, and the card network (Visa, Mastercard, UnionPay and others) is shown as you type. In the list, card numbers show only their last four digits. Full numbers and note contents stay hidden until you open an entry and select **Show**, and they hide again after 30 seconds. Search never looks inside passwords, security codes, PINs or notes. The SSH command is only built when the host and username contain plain characters; otherwise only the address is copied.
+
 ## Install and try it
 
 Requires **Chrome or Edge 111+**. This development build is installed from source; it is not currently distributed through an extension store.
@@ -55,7 +68,8 @@ Requires **Chrome or Edge 111+**. This development build is installed from sourc
 
 ## Everyday use
 
-- Open an account card to see its URL and notes, or edit its saved details.
+- Open an account card to see its URL and notes, or edit its saved details. Large vaults show 100 entries at a time; select **Show more** at the bottom for the rest.
+- If you go back from the editor with unsaved changes, you'll be asked to go back once more to discard them.
 - Use the password generator when creating a website account. It generates a 20-character password.
 - Press `/` to focus search. Press `Esc` to clear search or return to the account list.
 - Open **Settings** to change your master password, review or revoke site access, set the auto-lock time (1, 5, 15 or 30 minutes), or pick a language and appearance. Each of these opens on its own page.
@@ -79,7 +93,7 @@ The name shows the export date and time and a six-character **vault ID**. The va
 
 Imported accounts are re-encrypted with your *current* master password. On a new browser, create a vault first (any master password), then import your keystore.
 
-Files larger than 10 MB, files in another format, and entries without an HTTPS address are rejected.
+A backup can contain up to 5,000 entries and occupy up to 10 MiB. Website and MCP entries require HTTPS addresses. **Replace all** stops if any record would be skipped or any saved field would be lost or changed. Missing or repeated internal IDs are repaired automatically. **Merge** can skip invalid records and reports how many were skipped.
 
 ## Privacy and security
 
@@ -87,7 +101,7 @@ Files larger than 10 MB, files in another format, and entries without an HTTPS a
 
 Your account data stays in this browser profile in `chrome.storage.local`. The vault is encrypted with AES-256-GCM using a key derived from your master password with Argon2id (64 MiB memory, 3 passes, 4 lanes). The key-derivation settings are authenticated together with the data, so tampering with them makes decryption fail. Vaults created by earlier versions (PBKDF2-SHA-256) are upgraded automatically the next time you unlock. The extension writes the upgraded vault, reads it back to verify the contents, and attempts to restore the prior vault if verification fails. The vault uses only symmetric cryptography, which is not affected by Shor's algorithm; your master password remains the most important protection. The master password and plaintext account passwords are not written to extension storage. The extension has no cloud sync or analytics service. Exported keystore files hold the same encrypted vault; anyone who gets a copy can try to guess your master password offline, so store backups as carefully as the password itself.
 
-Website access is requested only when you choose a site's login action, and you can revoke it later. Autofill runs in the page's main frame only when the origin matches the saved URL and exactly one visible password field is found. It submits only when the form target remains on that origin.
+Website access is requested only when you choose a site's login action, and you can revoke it later. Autofill runs in the page's main frame only when the origin matches the saved URL and exactly one visible password field is found. For forms, the extension checks the browser’s resolved destination and method before filling and again before submitting. Only same-origin HTTPS POST forms qualify for automatic submission. Sites that use other methods may need manual sign-in.
 
 **Keep your master password safe:** there is no recovery mechanism. Copying a password, API key, or MCP configuration puts the secret on your system clipboard; the extension does not clear the clipboard afterward. Do not share your browser profile or a copied configuration containing a real key.
 
@@ -101,7 +115,20 @@ Found a broken login flow, a confusing screen, or an MCP client that needs a dif
 
 ## About the screenshots
 
-The images in `docs/screenshots/` are captures of the real extension (version 1.5.0, before keystore backup was added) filled with sample data for a fictional brand, "Northwind Studio". No real accounts or keys appear in them.
+The images in `docs/screenshots/` are captures of the real extension (version 1.5.0, before keystore backup and the card, system and note types were added) filled with sample data for a fictional brand, "Northwind Studio". No real accounts or keys appear in them.
+
+## Running the tests
+
+End-to-end tests load the extension in Chromium and check vault encryption, migration, tamper resistance, the cross-window locks, keystore export and import, every entry type and the autofill rules:
+
+```
+pip install playwright argon2-cffi cryptography
+python -m playwright install chromium
+python tests/e2e/run_all.py
+MP_LANG=zh-CN python tests/e2e/run_all.py
+```
+
+The runner checks each script's output against expected results and writes the English and Simplified Chinese logs to `tests/e2e/results.log` and `tests/e2e/results-zh.log` respectively. Set `CHROME_PATH` to use a specific Chromium build. Branded Google Chrome 137 and later no longer accepts `--load-extension`, so use Playwright's Chromium or Chrome for Testing.
 
 ## Third-party code
 

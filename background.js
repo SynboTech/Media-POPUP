@@ -76,10 +76,10 @@ async function fillLogin(username, password, expectedOrigin) {
   if (passwords.length !== 1) return passwords.length ? 'multiple-password-fields' : 'no-password-field';
 
   const pass = passwords[0];
-  const form = pass.form || pass.closest('form');
+  const form = pass.form;
   const skip = ['hidden', 'checkbox', 'radio', 'submit', 'button', 'password', 'search', 'file', 'image', 'reset', 'range', 'color'];
   const candidates = [...(form || document).querySelectorAll('input')]
-    .filter(el => visible(el) && el !== pass && !el.disabled && !el.readOnly && !skip.includes(el.type));
+    .filter(el => el.form === form && visible(el) && el !== pass && !el.disabled && !el.readOnly && !skip.includes(el.type));
   const hint = el => `${el.type} ${el.name} ${el.id} ${el.autocomplete} ${el.getAttribute('aria-label') || ''} ${el.placeholder || ''}`.toLowerCase();
   const userWords = ['email', 'username', 'user', 'login', 'account', 'phone', 'mobile', '账号', '邮箱', '手机', '用户名'];
   let user = candidates.find(el => userWords.some(w => hint(el).includes(w)));
@@ -87,24 +87,37 @@ async function fillLogin(username, password, expectedOrigin) {
   if (!user && form) user = candidates.find(el => ['email', 'text', 'tel'].includes(el.type));
   if (!user) return 'no-username-field';
 
+  // Use the browser's resolved URLs, including <base> and submitter overrides.
+  const submit = form && [...form.querySelectorAll('button,input')]
+    .find(el => el.type === 'submit' && el.form === form && !el.disabled && visible(el));
+  function safeTarget() {
+    if (!sameOrigin() || !pass.isConnected || !user.isConnected ||
+        pass.form !== form || user.form !== form || pass.type !== 'password') return false;
+    if (!form) return true;
+    if (submit && (!submit.isConnected || submit.form !== form || submit.type !== 'submit')) return false;
+    const local = href => {
+      try {
+        const url = new URL(href);
+        return url.protocol === 'https:' && url.origin === expectedOrigin;
+      } catch { return false; }
+    };
+    return form.method === 'post' && local(form.action) &&
+      (!submit?.hasAttribute('formaction') || local(submit.formAction)) &&
+      (!submit?.hasAttribute('formmethod') || submit.formMethod === 'post');
+  }
+
   const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set;
   const set = (el, value) => {
     el.focus();
+    if (!safeTarget()) return false;
     setter.call(el, value);
     el.dispatchEvent(new Event('input', { bubbles: true }));
     el.dispatchEvent(new Event('change', { bubbles: true }));
+    return true;
   };
-  set(user, username);
-  set(pass, password);
-
-  // 只有表单提交目标仍在同一网站时才自动提交
+  if (!safeTarget() || !set(user, username) || !set(pass, password)) return 'unsafe-form';
   if (!form || form.querySelectorAll('input[type="password"]').length !== 1) return 'filled';
-  let actionOrigin;
-  try { actionOrigin = new URL(form.getAttribute('action') || location.href, location.href).origin; } catch { return 'filled'; }
-  if (actionOrigin !== expectedOrigin) return 'filled-cross-origin-action';
-  if (!sameOrigin()) return 'origin-mismatch';
-  const submit = [...form.querySelectorAll('button[type="submit"],input[type="submit"],button:not([type])')].find(visible);
-  if (submit) submit.click();
-  else if (form.requestSubmit) form.requestSubmit();
+  if (!safeTarget()) return 'unsafe-form';
+  HTMLFormElement.prototype.requestSubmit.call(form, submit);
   return 'submitted';
 }

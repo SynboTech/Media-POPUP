@@ -1,50 +1,81 @@
 # Security and functionality audit
 
-Scope: Media POPUP 1.6.0 on branch `release/v1.5.0`, 2026-12-19. Source review and static validation of the keystore changes. The 1.5.0 audit is in the git history.
+Media POPUP 1.7.2 includes the 1.7.0 and 1.7.1 changes on top of commit `cb4f6b8`. The review used synthetic data in Chrome for Testing 148 on macOS.
 
-## Result
+## Changes in 1.7.2
 
-No critical or high severity defect was found. The vault uses Argon2id (64 MiB, 3 passes, 4 lanes) and AES-256-GCM with the KDF settings authenticated as associated data. Account content is rendered with DOM text nodes only. Site access is requested per HTTPS origin, and the login script re-checks the page origin before filling or submitting. The extension requests only `storage` and `scripting`, makes no network requests of its own, and exposes no external messaging or web-accessible resources.
+A follow-up review identified five issues outside the original 1.7.1 tests.
 
-## Changes reviewed since 1.5.0
+| Finding | Fix | Regression coverage |
+|---|---|---|
+| Relative actions could resolve to another origin. GET could put credentials in URLs. | Check resolved form and button destinations and methods before filling and submission. Require same-origin HTTPS POST for forms. | Cross-origin base, GET, button overrides, changed method and form ownership |
+| Switching modes during decryption could turn a merge into a replacement. | Bind each import to its file, mode and unlocked session. Disable mode and file controls while busy. | Change mode during decryption and verify that original records survive |
+| A partial restore could overwrite a complete vault. | Preserve long credentials and URLs. Reject lossy replacements and oversized imports before writing. | Verify unchanged stored IV after invalid, truncated or excessive input. Read back long fields after replacement |
+| Duplicate IDs could affect several records in one operation. | Assign unique string IDs on import and unlock. | Reopen saved records and delete one of two entries with the same source ID |
+| Editor snapshots retained plaintext after locking. | Clear the snapshot and form on exit or lock. | Check the snapshot and secret fields after navigating away and locking |
 
-- **Keystore export.** Requires the current master password. The file wraps the stored, still-encrypted vault with format metadata (`format`, `formatVersion`, `app`, `appVersion`, `exportedAt`, `vaultId`). It contains no plaintext account data. The file name carries the export time and a 6-hex vault ID taken from SHA-256 of the vault's public salt. The download uses a `data:` URL, so it does not need the `downloads` permission and still works if the popup closes.
-- **Keystore import.** Runs in a tab because file pickers close extension popups. The file is treated as untrusted:
-  - at most 10 MB;
-  - strict format, version and base64 checks;
-  - salt of 16–64 bytes, IV of 12 bytes;
-  - Argon2 memory capped at 256 MiB, at most 10 passes, at most 8 lanes;
-  - AES-GCM authentication is required.
-- **Import entry cleanup.** Decrypted entries are rebuilt from known fields only:
-  - HTTPS URLs only;
-  - unknown platforms become "Other";
-  - IDs must match `[\w-]{1,64}`, otherwise a new UUID is assigned;
-  - lengths are capped and at most 5,000 entries are read;
-  - invalid entries are dropped and counted.
-- **Merge and replace.** Merge skips exact duplicates and the same account (same platform, login, URL and password). Replace needs a second click. Imported data is re-encrypted with the current master password, and a merge that adds nothing does not write.
-- **Write conflict check.** Each save first confirms that the stored vault is still the version this window last read or wrote. If another window has changed it, the save is refused, the window locks, and in-memory data is cleared. The storage change listener also locks a window when another window writes.
-- **Audit fixes.** A failed storage write now restores the previous in-memory version marker, so a retry is not mistaken for an external edit. Migration rollback first checks that another window has not replaced the vault; a failed rollback is surfaced rather than reported as unchanged data. Export also checks that the vault it serializes is the same revision that was decrypted with the entered password.
+## Earlier changes in 1.7.1
+
+The following table describes the earlier changes. The stricter 1.7.2 rules above supersede the older autofill behavior.
+
+| # | Severity | Finding | Fix |
+|---|---|---|---|
+| 1 | Medium | Import cleanup capped lengths but kept control characters, including line breaks, in single-line fields such as host, username and name. A crafted keystore could put `host\nrm -rf ~` into an entry, and copying that address into a terminal would run the second line. Unicode direction overrides (U+202E and similar) could also make a name display as something else. | Single-line fields lose all C0/C1 control characters and direction overrides on import, on save, when displayed and when copied. Multi-line fields (notes) keep line breaks and tabs but lose the other control characters and the overrides. Passwords are left as they are. |
+| 2 | Low | Auto-submit checked the form's `action` but not a submit button's `formaction`, which overrides it. A same-site page could still send the filled form to another site. | The chosen submit button's `formaction` must also resolve to the expected origin; otherwise the form is filled but not submitted. |
+| 3 | Low | A card number or note revealed with **Show** stayed visible until the list re-rendered. | Revealed values are masked again after 30 seconds, and immediately when the entry is collapsed. |
+| 4 | Low (performance) | Every keystroke in search re-rendered the whole list. At 5,000 entries (the import limit) that took about 400 ms of script time and built about 108,000 DOM nodes. | The list renders 100 entries at a time with **Show more**. Display text is cached per entry, and search is debounced for vaults over 300 entries. Measured at 5,000 entries: about 10 ms per render and 2,502 list nodes. |
+| 5 | UX | Back or Esc in the editor discarded unsaved changes without warning. | If the form has changed, the first Back only warns; a second Back within 3 seconds discards. Auto-lock still discards without asking, because locking takes priority. |
+| 6 | Cosmetic | Search highlighting used indexes from the lower-cased text, which are wrong for the few characters whose lower-case form has a different length (such as `İ`). | Highlighting is skipped when the lengths differ. |
+| 7 | Housekeeping | Four unused translation keys and the old `.tabs` styles remained. | Removed. 289 keys remain in each language, all used. |
+
+## Changes reviewed in 1.7.0
+
+- **New entry types.** Entries now carry a `kind`: `site`, `mcp`, `card`, `system` or `note`. Entries from 1.6.0 and earlier have no `kind` and are read as `site` or `mcp` from their `platform`, so no migration runs.
+  - **Card:** bank card, membership card, ID document or other. Fields are holder, number, expiry, security code (bank cards), PIN (bank and membership cards), issuer and notes. Bank card numbers must be 12–19 digits. A failed Luhn checksum shows a warning but does not block saving. Expiry must be `MM/YY`, the security code 3–4 digits and the PIN 4–12 digits.
+  - **System account:** computer, server, database, Wi-Fi, router or device, or other. Fields are host or SSID, port (1–65535, not used for computers or Wi-Fi), username (not used for Wi-Fi), password and notes.
+  - **Secure note:** a title and up to 10,000 characters of content. The content is masked in the editor with `-webkit-text-security`.
+- **Exposure in the list.**
+  - Card numbers appear as `•••• 1234`; notes show only their length.
+  - The full number and the note content appear only after **Show** inside an expanded entry, and are masked again on the next render or lock.
+  - Search covers names, issuers, hosts, usernames and notes, plus only the last four digits of card numbers. It never covers passwords, security codes, PINs or note content.
+- **SSH command.** **SSH** builds `ssh [-p PORT] [user@]host` only when the host matches `^[A-Za-z0-9[][A-Za-z0-9._:[\]-]*$` and the username matches `^[A-Za-z0-9_][A-Za-z0-9._-]*$`. A leading `-` (option injection such as `-oProxyCommand=…`) and shell metacharacters are refused. In that case only the plain address is copied and the user is told why.
+- **Keystore import cleanup** now covers every type:
+  - unknown card or system types become "Other";
+  - security codes and PINs are kept only for the card types that use them;
+  - ports must be integers from 1 to 65535 and are cleared for computers and Wi-Fi;
+  - Wi-Fi usernames are dropped;
+  - note content must be text of at most 10,000 characters;
+  - entries missing a required field are dropped and counted;
+  - an unknown `kind` is treated as a website account and must pass the existing HTTPS checks.
+
+  Duplicate detection is type-aware: card type and number; system type, host, port and username; or note title and content.
 
 ## Findings and limits
 
-1. **Clipboard exposure (unchanged, known behavior).** Copied passwords, API keys and MCP configurations stay on the system clipboard until something replaces them.
-2. **Concurrent windows (reduced).** The check-before-write and the change listener detect many conflicting writes. `chrome.storage` has no transactions, so a window of a few milliseconds between the check and the write remains; simultaneous saves can still overwrite each other.
-3. **Keystore files (new, by design).** A leaked keystore allows offline guessing of the master password that was in use at export time. Argon2id raises the cost of each guess, but a strong master password remains the main protection. Users should store backups as carefully as the password. Changing the master password does not affect keystores exported earlier.
-4. **Importing from untrusted files.** A keystore needs its own password, so a hostile file must come with a password the user knowingly enters. Even so, an imported entry can add a sign-in target. Users should review imported entries before using **Sign in**. A crafted file within the KDF limits can make one decryption take several seconds.
-5. **Autofill compatibility (unchanged).** The fill heuristic needs one visible password field and a matching username field. Multi-step, SSO, wallet, CAPTCHA and code-based sign-ins may need manual completion.
-6. **Verification boundary.** This audit did not rerun the extension in a browser. Browser checks remain necessary for:
-   - Chrome or Edge on macOS or Windows;
-   - the "Ask where to save each file" download dialog;
-   - live sign-in on real websites.
+1. **Clipboard exposure (unchanged, known behavior).** Copied card numbers, security codes, PINs, passwords, note contents and MCP configurations stay on the system clipboard until something replaces them.
+2. **Card security codes (by design).** Storing a CVV is what a personal password manager does for its owner, but card issuers and the PCI DSS forbid merchants from storing it. The code is encrypted with the rest of the vault and is never shown in the list. Users who prefer not to keep it can leave the field empty.
+3. **Revealed details (reduced in 1.7.1).** After **Show**, a card number or note is visible for up to 30 seconds, or until the entry is collapsed, the popup closes or the vault locks.
+4. **Note masking is visual only.** `-webkit-text-security` hides note content on screen. The text is still in the page's DOM like any other field, and screen readers can read it.
+5. **Hostile addresses (reduced in 1.7.1).** Control characters are stripped before anything single-line is copied. When the SSH command is refused, the copied address can still contain shell metacharacters such as `;` or `|`, so addresses from untrusted imports should not be pasted into a terminal unchecked.
+6. **Older versions and new keystores.** 1.6.0 accepts a 1.7.0 keystore but drops card, system and note entries as invalid (counted in the import message). It never misreads them.
+7. **Concurrent windows (unchanged, reduced).** The check-before-write and the change listener prevent most conflicting writes. `chrome.storage` has no transactions, so a gap of a few milliseconds remains.
+8. **Keystore files and untrusted imports (unchanged).** A leaked keystore allows offline guessing of the master password that was in use at export time. An imported entry can add sign-in targets, so review entries from untrusted files before using **Sign in**.
+9. **Autofill compatibility (unchanged).** Autofill applies only to website accounts. Multi-step, SSO, wallet, CAPTCHA and code-based sign-ins may need manual completion.
+10. **Verification boundary.** The run used synthetic data in Chrome for Testing on macOS. It did not cover regular Chrome or Edge profiles, the "Ask where to save each file" download dialog, real clipboard permissions, or sign-in on live websites.
 
 ## Checks performed
 
-- `node --check` on `popup.js`, `background.js`, `i18n.js` and `theme-init.js`; JSON parse of `manifest.json` and the three `_locales` files.
+- `node --check` on all scripts, and JSON parse of `manifest.json` and the three `_locales` files.
 - Static search: no `innerHTML`, `eval`, `new Function`, `fetch`, `XMLHttpRequest`, external messaging or `web_accessible_resources`.
-- Translations: 202 keys present in Simplified Chinese, Traditional Chinese and English; every key used by the code is defined.
-- All 77 popup element IDs referenced by JavaScript exist in the HTML.
-- Focused synthetic storage test: a failed vault write restores the version marker, and a subsequent retry saves successfully.
-- Focused synthetic import test: valid HTTPS data survives, while `javascript:`, HTTP, and non-object entries are rejected; HTML-like names remain literal text.
-- The uncommitted audit draft reported broader Chrome for Testing checks and independent Python decryption, but did not include reproducible logs or fixtures. Those claims were not treated as verified results in this audit.
+- Translations: 291 matching keys in Simplified Chinese, Traditional Chinese and English.
+- `python tests/e2e/run_all.py`: See `tests/e2e/results.log` and `tests/e2e/results-zh.log` for the English and Simplified Chinese results. The scripts cover:
+  - **Vault encryption** (`vault_crypto.py`): creation, wrong and correct passwords, v1 and v2 migration, tampering with each of the four KDF settings, master password change, and forced migration rollback.
+  - **Windows and conflicts:** cross-window locking (`two_windows.py`) and refusal of a stale write (`write_conflict.py`).
+  - **Keystore** (`keystore.py`): export, import, merge, replace, and six hostile files.
+  - **Independent decryption** of an exported keystore with `argon2-cffi` and `cryptography` (`verify_keystore.py`).
+  - **Entry types** (`item_types.py`): creating all five types, validation, list masking, search scope, copy actions, refused SSH commands for hostile hosts and usernames, details reveal, and editing a pre-1.7 entry.
+  - **Import cleanup for the new types** (`item_types_import.py`).
+  - **Autofill rules** (`autofill.py`): same-origin submit, no submit to a cross-origin form or a cross-origin `formaction`, a delayed login form, no guessing without a form, sign-up forms, and the origin check.
+  - **1.7.1 hardening** (`hardening.py`): control-character and direction-override cleanup on import, display and copy; auto-hide and hide-on-collapse; the unsaved-changes guard; pagination; and timing at 5,000 entries.
 
 This is a source review with automated testing. It is not a penetration test or a formal cryptographic review.
