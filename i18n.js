@@ -105,7 +105,7 @@ const DICT = {
     sshUnsafe: '地址或用户名含有特殊字符，只复制了地址',
     noteContent: '内容', notePh: '例如恢复码、许可证密钥、保险柜密码…', errContent: '请填写内容',
     copyContent: '复制内容', lblContent: '内容', noteSub: '安全笔记', noteMeta: '{n} 个字符',
-    showMore: '显示更多（还有 {n} 个）', unsavedChanges: '有未保存的修改，再按一次返回将放弃'
+    showMore: '显示更多（还有 {n} 个）', unsavedChanges: '有未保存的修改，再次执行相同操作将放弃修改'
   },
 
   'zh-TW': {
@@ -205,7 +205,7 @@ const DICT = {
     sshUnsafe: '位址或使用者名稱含有特殊字元，只複製了位址',
     noteContent: '內容', notePh: '例如復原碼、授權金鑰、保險箱密碼…', errContent: '請填寫內容',
     copyContent: '複製內容', lblContent: '內容', noteSub: '安全筆記', noteMeta: '{n} 個字元',
-    showMore: '顯示更多（還有 {n} 個）', unsavedChanges: '有未儲存的變更，再按一次返回將捨棄'
+    showMore: '顯示更多（還有 {n} 個）', unsavedChanges: '有未儲存的變更，再次執行相同操作將捨棄變更'
   },
 
   en: {
@@ -305,7 +305,7 @@ const DICT = {
     sshUnsafe: 'The host or username has special characters, so only the address was copied',
     noteContent: 'Content', notePh: 'Recovery codes, licence keys, a safe combination…', errContent: 'Enter some content',
     copyContent: 'Copy', lblContent: 'Content', noteSub: 'Secure note', noteMeta: '{n} characters',
-    showMore: 'Show more ({n} left)', unsavedChanges: 'You have unsaved changes. Go back again to discard them.'
+    showMore: 'Show more ({n} left)', unsavedChanges: 'You have unsaved changes. Repeat the same action to discard them.'
   }
 };
 

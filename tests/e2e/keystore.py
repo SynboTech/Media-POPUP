@@ -160,6 +160,37 @@ async def main():
     await tab.evaluate('edit(vault[1]); lock()')
     assert await tab.evaluate("!key && !editorSnapshot && !$('noteContent').value && !$('password').value")
     print('REGRESSION isolated deletion and editor cleanup')
+    async def reopen():
+      await tab.fill('#master','correct horse battery')
+      await tab.click('#unlockBtn')
+      await waitfor(tab, "currentView==='vaultView'")
+    for operation in ('edit','delete'):
+      await reopen()
+      assert await tab.evaluate('''async operation => {
+        const iv = knownIv;
+        edit(vault[1]);
+        if (operation==='delete') await onDelete();
+        else $('noteContent').value='new note';
+        const pending=operation==='delete' ? onDelete() : submitEntry(new Event('submit'));
+        lock();
+        await pending;
+        return currentView==='unlockView' && !key && !vault.length && !editorSnapshot &&
+          (await chrome.storage.local.get('vault')).vault.iv===iv;
+      }''', operation)
+      print('REGRESSION lock cancelled',operation)
+    await reopen()
+    system = dict(kind='system',sysType='server',host='example.test',username='demo',name='server',password='old',id='s')
+    card = dict(kind='card',cardType='membership',number='ABC-42',issuer='A',pin='1234',name='member',id='c')
+    await replace([system,card])
+    await select_backup([dict(system,password='new'),dict(card,issuer='B',pin='4321'),
+                         dict(system,id='another'),dict(card,id='another-card')])
+    await tab.click('#importBtn')
+    await waitfor(tab,"currentView==='vaultView'")
+    saved = await tab.evaluate("openVault('correct horse battery').then(v=>v.entries)")
+    assert len(saved)==len({e['id'] for e in saved})==4
+    assert {e['password'] for e in saved if e['kind']=='system'}=={'old','new'}
+    assert {(e['issuer'],e['pin']) for e in saved if e['kind']=='card'}=={('A','1234'),('B','4321')}
+    print('REGRESSION merge preserved credential variants')
     print('page errors:', errs)
     await ctx.close()
 asyncio.run(main())

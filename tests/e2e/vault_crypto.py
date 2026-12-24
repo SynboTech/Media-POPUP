@@ -35,8 +35,13 @@ async def main():
         await pg.wait_for_timeout(100)
       raise Exception('timeout '+js)
     async def fresh(): await pg.goto(url); await pg.wait_for_timeout(300)
-    async def unlock(pw):
-      await pg.fill('#master', pw); await pg.click('#unlockBtn'); await pg.wait_for_timeout(150)
+    async def unlock(pw, mutate=False):
+      await pg.fill('#master', pw)
+      if mutate:
+        await pg.evaluate("() => { $('unlockForm').requestSubmit(); $('master').value='changed while unlocking' }")
+      else:
+        await pg.click('#unlockBtn')
+      await pg.wait_for_timeout(150)
       await waitfor("document.querySelector('#unlockBtn').disabled===false"); await pg.wait_for_timeout(200)
       return await pg.evaluate("currentView")
     store = lambda: pg.evaluate("chrome.storage.local.get('vault').then(r=>r.vault)")
@@ -55,9 +60,12 @@ async def main():
 
     for ver in (1,2):
       await pg.evaluate(MAKE_OLD, [ver,'legacy pass 123',OLD]); await fresh()
-      t0=time.time(); r=await unlock('legacy pass 123')
+      t0=time.time(); r=await unlock('legacy pass 123', mutate=True)
       v=await store(); print(f'B v{ver} -> view {r}, toast "{await toast()}", stored v{v["version"]} {v.get("kdf")}, entries {await pg.evaluate("JSON.stringify(vault)==="+json.dumps(json.dumps(OLD,ensure_ascii=False,separators=(",",":"))))}, %.2fs'%(time.time()-t0))
       await fresh(); r=await unlock('legacy pass 123'); print(f'   re-unlock -> {r}, toast "{await toast()}", n={await pg.evaluate("vault.length")}')
+
+      assert r == 'vaultView'
+    print('REGRESSION migration used submitted password')
 
     # D 篡改
     good=await store()
@@ -70,7 +78,10 @@ async def main():
     # E 改主密码
     await fresh(); await unlock('legacy pass 123'); await pg.click('#settingsBtn'); await pg.click('[data-go=changeView]')
     await pg.fill('#curMaster','legacy pass 123'); await pg.fill('#nextMaster','brand new phrase 42'); await pg.fill('#nextConfirm','brand new phrase 42')
-    await pg.click('#changeBtn'); await waitfor("currentView==='settingsView'")
+    await pg.evaluate("() => { $('changeForm').requestSubmit(); $('nextMaster').value='x' }")
+    await waitfor("currentView==='settingsView'")
+    assert await pg.evaluate("openVault('x').then(()=>false,()=>true)")
+    print('REGRESSION unconfirmed password refused')
     v=await store(); print('E changed: v', v['version'], '| toast', await toast())
     await fresh(); print('E old pw ->', await unlock('legacy pass 123')); await fresh(); print('E new pw ->', await unlock('brand new phrase 42'), await pg.evaluate('vault.length'))
 

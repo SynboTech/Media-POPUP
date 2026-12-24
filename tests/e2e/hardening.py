@@ -67,6 +67,76 @@ async def main():
     r = await pg.query_selector(".item[data-id='h2']"); await (await r.query_selector('.meta')).click(); await (await r.query_selector('.details .link:not(.reveal-link)')).click()
     await pg.click('[data-back]:visible'); await pg.wait_for_timeout(100)
     print('UNSAVED unchanged edit closes at once:', await pg.evaluate('currentView'))
+    await pg.click('#addBtn')
+    await pg.fill('#accountName','draft')
+    await pg.click('#settingsBtn')
+    assert await pg.input_value('#accountName') == 'draft' and await pg.is_visible('#editorView')
+    await pg.fill('#accountName','revised')
+    await pg.click('#settingsBtn')
+    assert await pg.input_value('#accountName') == 'revised'
+    await pg.click('#settingsBtn')
+    assert await pg.is_visible('#settingsView')
+    await pg.click('#settingsView [data-back]')
+    print('REGRESSION settings protected draft')
+
+    await pg.click('#addBtn')
+    await pg.click('[data-kind=note]')
+    await pg.fill('#accountName','pending')
+    await pg.fill('#noteContent','first')
+    await pg.evaluate("""() => {
+      window.hold = navigator.locks.request('media-popup-vault', () => new Promise(r => window.release = r));
+    }""")
+    await waitfor('!!window.release')
+    await pg.click('#saveBtn')
+    await waitfor('navigator.locks.query().then(s=>s.pending.length>0)')
+    await pg.evaluate("document.getElementById('noteContent').focus()")
+    await pg.keyboard.type('second')
+    await pg.click('#settingsBtn')
+    assert await pg.is_visible('#editorView') and await pg.input_value('#noteContent') == 'first'
+    await pg.evaluate('release()')
+    await waitfor("currentView==='vaultView'")
+    assert await pg.evaluate("openVault('correct horse battery').then(v=>v.entries.at(-1).content==='first')")
+    print('REGRESSION pending save froze editor')
+
+    async def reopen():
+      await pg.fill('#master','correct horse battery')
+      await pg.click('#unlockBtn')
+      await waitfor("currentView==='vaultView'")
+
+    assert await pg.evaluate("""async () => {
+      const entry=vault.find(e=>e.id==='h2'), button=document.createElement('button');
+      let sent=0, grant;
+      chrome.runtime.sendMessage=async msg=>{if(msg.type==='LOGIN') sent++;return {ok:true}};
+      chrome.permissions.request=async()=>true;
+      await login(entry,button);
+      if(sent!==1) return false;
+      chrome.permissions.request=()=>new Promise(resolve=>{grant=resolve});
+      const pending=login(entry,button);
+      lock();grant(true);await pending;
+      return sent===1 && currentView==='unlockView';
+    }""")
+    print('REGRESSION lock cancelled pending permission')
+    await reopen()
+    for action in ['leave','lock']:
+      await pg.evaluate('openExport()')
+      await pg.fill('#exportPw','correct horse battery')
+      assert await pg.evaluate("""async action => {
+        let clicked=false, proceed, started;
+        const ready=new Promise(resolve=>started=resolve);
+        const original=decryptBlob;
+        decryptBlob=async (...args)=>{
+          await new Promise(resolve=>{proceed=resolve;started()});
+          return original(...args);
+        };
+        HTMLAnchorElement.prototype.click=()=>{clicked=true};
+        const pending=doExport(new Event('submit'));
+        await ready;
+        if(action==='lock') lock(); else goBack();
+        proceed();await pending;decryptBlob=original;
+        return !clicked;
+      }""",action)
+    print('REGRESSION lock and navigation cancelled export')
+    await reopen()
     # ---- 分页与性能
     perf = await pg.evaluate("""() => {
       const v=[]; for (let i=0;i<5000;i++) v.push({id:'p'+i,kind:'system',sysType:'server',name:'Server '+i,host:'10.0.'+(i%255)+'.1',port:22,username:'root',password:'x'});

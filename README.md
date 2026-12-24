@@ -76,6 +76,10 @@ Requires **Chrome or Edge 111+**. This development build is installed from sourc
 - Use the buttons at the top right to switch the language (Simplified Chinese, Traditional Chinese or English; it follows your browser language by default) or to switch between **Classic Light** and **Classic Black**.
 - The popup locks when closed or after the auto-lock time (five minutes by default).
 
+While an entry is being saved, its fields are temporarily unavailable. If you have unsaved changes, selecting Settings or Back shows a warning. Repeat the same action within three seconds to discard your draft. Locking clears drafts immediately.
+
+If two windows edit the same vault, the first successful save wins. A window with outdated data locks instead of overwriting newer changes. Unlock it and reapply your edit.
+
 ## Back up and restore
 
 **Export.** Open **Settings → Export keystore file**, enter your master password, and select **Export file**. The download is named like this:
@@ -88,7 +92,7 @@ The name shows the export date and time and a six-character **vault ID**. The va
 
 **Import.** Open **Settings → Import keystore file**. The browser's file picker closes extension popups, so import continues in a new tab. Choose the file, enter the master password it was exported with, and pick a mode:
 
-- **Merge** keeps your current accounts and adds the ones from the file that aren't already there.
+- **Merge** skips exact duplicates, ignoring internal IDs. If a password, PIN, issuer or other saved detail differs, both versions are kept.
 - **Replace all** deletes your current accounts and uses the file's accounts instead. You'll be asked to click twice.
 
 Imported accounts are re-encrypted with your *current* master password. On a new browser, create a vault first (any master password), then import your keystore.
@@ -99,9 +103,11 @@ A backup can contain up to 5,000 entries and occupy up to 10 MiB. Website and MC
 
 ![Unlock screen: the vault stays encrypted until you enter your master password](docs/screenshots/media-popup-04-security.png)
 
-Your account data stays in this browser profile in `chrome.storage.local`. The vault is encrypted with AES-256-GCM using a key derived from your master password with Argon2id (64 MiB memory, 3 passes, 4 lanes). The key-derivation settings are authenticated together with the data, so tampering with them makes decryption fail. Vaults created by earlier versions (PBKDF2-SHA-256) are upgraded automatically the next time you unlock. The extension writes the upgraded vault, reads it back to verify the contents, and attempts to restore the prior vault if verification fails. The vault uses only symmetric cryptography, which is not affected by Shor's algorithm; your master password remains the most important protection. The master password and plaintext account passwords are not written to extension storage. The extension has no cloud sync or analytics service. Exported keystore files hold the same encrypted vault; anyone who gets a copy can try to guess your master password offline, so store backups as carefully as the password itself.
+Your account data stays in this browser profile in `chrome.storage.local`. The vault is encrypted with AES-256-GCM using a key derived from your master password with Argon2id (64 MiB memory, 3 passes, 4 lanes). The key-derivation settings are authenticated together with the data, so tampering with them makes decryption fail. Vaults created by earlier versions (PBKDF2-SHA-256) are upgraded automatically the next time you unlock. The extension decrypts and verifies the upgraded copy before replacing the original. If verification fails, the original stays in place. The vault uses only symmetric cryptography, which is not affected by Shor's algorithm; your master password remains the most important protection. The master password and plaintext account passwords are not written to extension storage. The extension has no cloud sync or analytics service. Exported keystore files hold the same encrypted vault; anyone who gets a copy can try to guess your master password offline, so store backups as carefully as the password itself.
 
-Website access is requested only when you choose a site's login action, and you can revoke it later. Autofill runs in the page's main frame only when the origin matches the saved URL and exactly one visible password field is found. For forms, the extension checks the browser’s resolved destination and method before filling and again before submitting. Only same-origin HTTPS POST forms qualify for automatic submission. Sites that use other methods may need manual sign-in.
+Website access is requested only when you choose a site's login action, and you can revoke it later. Autofill runs in the page's main frame only when the origin matches the saved URL and exactly one visible password field is found. For forms, the extension checks the browser’s resolved destination and method before filling and again before submitting. Autofill requires a same-origin HTTPS POST form with a sign-in signal such as a current-password field or a sign-in button. Forms marked for registration, new passwords or password resets are skipped. If the extension cannot identify a login form, sign in manually.
+
+Locking the vault or leaving the current screen cancels a sign-in still waiting for site permission and an export still being verified. A request already sent to a site or a download already handed to the browser cannot be recalled.
 
 **Keep your master password safe:** there is no recovery mechanism. Copying a password, API key, or MCP configuration puts the secret on your system clipboard; the extension does not clear the clipboard afterward. Do not share your browser profile or a copied configuration containing a real key.
 

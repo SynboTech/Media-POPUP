@@ -87,14 +87,27 @@ async function fillLogin(username, password, expectedOrigin) {
   if (!user && form) user = candidates.find(el => ['email', 'text', 'tel'].includes(el.type));
   if (!user) return 'no-username-field';
 
-  // Use the browser's resolved URLs, including <base> and submitter overrides.
-  const submit = form && [...form.querySelectorAll('button,input')]
-    .find(el => el.type === 'submit' && el.form === form && !el.disabled && visible(el));
+  if (!form) return 'unsafe-form';
+  const submitters = () => [...form.elements].filter(el =>
+    el.type === 'submit' && el.form === form && !el.disabled && visible(el));
+  const [submit] = submitters();
+  function isSignIn() {
+    const fields = [...form.elements];
+    if (fields.filter(el => el.type === 'password').length !== 1 ||
+        fields.some(el => /\bnew-password\b/i.test(el.getAttribute('autocomplete') || ''))) return false;
+    const buttons = submitters();
+    if (buttons.length > 1 || buttons[0] !== submit) return false;
+    const label = [submit?.textContent, submit?.value, submit?.getAttribute('aria-label')].join(' ');
+    const paths = [location.pathname, form.getAttribute('action'), submit?.getAttribute('formaction')].join(' ');
+    const negative = /sign[\s_-]*up|register|registration|create[\s_-]*(?:an[\s_-]*)?account|join[\s_-]*now|(?:forgot|recover|reset|change|new|update)[\s_-]*(?:password|passwd)|password[\s_/-]*(?:reset|change|recover)|注册|註冊|建立帳戶|创建账户|重置|找回|修改密码|變更密碼/i;
+    if (negative.test([label, paths, form.id, pass.name, pass.id].join(' '))) return false;
+    const login = /\b(?:log|sign)[\s_-]*in\b|登录|登陆|登入/i;
+    return /\bcurrent-password\b/i.test(pass.autocomplete) || login.test(label) ||
+      login.test(submit?.getAttribute('formaction') || form.getAttribute('action') || '');
+  }
   function safeTarget() {
     if (!sameOrigin() || !pass.isConnected || !user.isConnected ||
-        pass.form !== form || user.form !== form || pass.type !== 'password') return false;
-    if (!form) return true;
-    if (submit && (!submit.isConnected || submit.form !== form || submit.type !== 'submit')) return false;
+        pass.form !== form || user.form !== form || pass.type !== 'password' || !isSignIn()) return false;
     const local = href => {
       try {
         const url = new URL(href);
@@ -116,7 +129,6 @@ async function fillLogin(username, password, expectedOrigin) {
     return true;
   };
   if (!safeTarget() || !set(user, username) || !set(pass, password)) return 'unsafe-form';
-  if (!form || form.querySelectorAll('input[type="password"]').length !== 1) return 'filled';
   if (!safeTarget()) return 'unsafe-form';
   HTMLFormElement.prototype.requestSubmit.call(form, submit);
   return 'submitted';

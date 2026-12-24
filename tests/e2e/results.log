@@ -1,22 +1,24 @@
-# Media POPUP e2e run — 2026-12-20T16:37:40
+# Media POPUP e2e run — 2026-12-24T20:49:11
 # browser: Google Chrome for Testing 148.0.7778.96 · python 3.11.15
 
 ## vault_crypto.py (exit 0)
 extension loaded, id dpfcbfjmpjplmhmlplpdjdainibmnabo
 A title/lang: Media POPUP
-A setup ok in 0.25s
+A setup ok in 0.36s
 A stored: 3 {'m': 65536, 'name': 'argon2id', 'p': 4, 't': 3}
 A wrong pw -> unlockView | Wrong master password, or the vault data is damaged
-A right pw -> vaultView entries 1 unlock 0.50s
+A right pw -> vaultView entries 1 unlock 0.61s
 A settings enc: Argon2id · AES-256
-B v1 -> view vaultView, toast "Upgraded to Argon2id encryption", stored v3 {'m': 65536, 'name': 'argon2id', 'p': 4, 't': 3}, entries True, 0.50s
+B v1 -> view vaultView, toast "Upgraded to Argon2id encryption", stored v3 {'m': 65536, 'name': 'argon2id', 'p': 4, 't': 3}, entries True, 0.81s
    re-unlock -> vaultView, toast "", n=2
-B v2 -> view vaultView, toast "Upgraded to Argon2id encryption", stored v3 {'m': 65536, 'name': 'argon2id', 'p': 4, 't': 3}, entries True, 0.50s
+B v2 -> view vaultView, toast "Upgraded to Argon2id encryption", stored v3 {'m': 65536, 'name': 'argon2id', 'p': 4, 't': 3}, entries True, 0.76s
    re-unlock -> vaultView, toast "", n=2
+REGRESSION migration used submitted password
 D tamper m changed (in bounds) -> unlockView
 D tamper t changed -> unlockView
 D tamper m below bounds -> unlockView
 D tamper name changed -> unlockView
+REGRESSION unconfirmed password refused
 E changed: v 3 | toast Master password updated
 E old pw -> unlockView
 E new pw -> vaultView 2
@@ -25,6 +27,8 @@ F save while on v2 -> stored v 2
 F next unlock (argon ok) -> vaultView v 3 n 3 | Upgraded to Argon2id encryption
 console errors/warnings: []
 ### checks
+PASS  REGRESSION migration used submitted password
+PASS  REGRESSION unconfirmed password refused
 PASS  A stored: 3 \{.*'name': 'argon2id'
 PASS  A wrong pw -> unlockView
 PASS  A right pw -> vaultView
@@ -44,8 +48,10 @@ PASS  console errors/warnings: \[\]
 after A saves: A = vaultView | B = unlockView | B toast: The vault was changed in another window. Unlock again to continue.
 B sees entries: 1 | A still: vaultView
 after B changes master: A = unlockView | B = settingsView
+REGRESSION one acknowledged writer and one conflict
 errors []
 ### checks
+PASS  REGRESSION one acknowledged writer and one conflict
 PASS  after A saves: A = vaultView \| B = unlockView
 PASS  after B changes master: A = unlockView
 PASS  ^errors \[\]
@@ -59,36 +65,42 @@ PASS  CAS stale save -> rejected:conflict \| storage unchanged: True \| view: un
 PASS  ^errors \[\]
 
 ## keystore.py (exit 0)
-EXPORT preview name: MediaPOPUP-keystore_2026-12-20_1638_732698.json | vaultId 732698 | Argon2id · AES-256
+EXPORT preview name: MediaPOPUP-keystore_2026-12-24_2049_add370.json | vaultId add370 | Argon2id · AES-256
 EXPORT wrong pw -> invalid: true | The current password is incorrect
-EXPORT file: MediaPOPUP-keystore_2026-12-20_1638_732698.json | pattern ok: True | toast: Exported MediaPOPUP-keystore_2026-12-20_1638_732698.json
+EXPORT file: MediaPOPUP-keystore_2026-12-24_2049_add370.json | pattern ok: True | toast: Exported MediaPOPUP-keystore_2026-12-24_2049_add370.json
 EXPORT keys: ['format', 'formatVersion', 'app', 'appVersion', 'exportedAt', 'vaultId', 'vault'] | vault keys: ['version', 'kdf', 'salt', 'iv', 'data'] | plaintext leak: False
 EXPORT pw field cleared: True
 IMPORT popup mode: tab note visible True | form visible False
 TAB url: popup.html?mode=tab#import | html mode: tab
 TAB after unlock -> importView; form visible True | note hidden True
-IMPORT same file merge: ('Exported Dec 20, 2026, 4:38 PM · Media POPUP 1.7.2 · Argon2id · AES-256', 'Import complete: 0 added, 2 skipped as duplicates') | n= 2
+IMPORT same file merge: ('Exported Dec 24, 2026, 8:49 PM · Media POPUP 1.7.4 · Argon2id · AES-256', 'Import complete: 0 added, 2 skipped as duplicates') | n= 2
   other window after no-op merge: vaultView
-IMPORT other wrong pw: ('Exported Dec 20, 2026, 4:38 PM · Media POPUP 1.6.0 · Argon2id · AES-256', 'Wrong keystore password, or the file is damaged') | invalid true
-IMPORT other merge: ('Exported Dec 20, 2026, 4:38 PM · Media POPUP 1.6.0 · Argon2id · AES-256', 'Import complete: 1 added, 1 skipped as duplicates') | n= 3 | view vaultView
+IMPORT other wrong pw: ('Exported Dec 24, 2026, 8:49 PM · Media POPUP 1.6.0 · Argon2id · AES-256', 'Wrong keystore password, or the file is damaged') | invalid true
+IMPORT other merge: ('Exported Dec 24, 2026, 8:49 PM · Media POPUP 1.6.0 · Argon2id · AES-256', 'Import complete: 1 added, 1 skipped as duplicates') | n= 3 | view vaultView
   other window after real import: unlockView
 REPLACE 1 click: Click again to replace all accounts | n= 3
 REPLACE 2 clicks: Vault replaced with the file’s accounts (2) | n= 2 ['Northwind — Main', 'IG']
 BAD notjson: This isn’t a valid Media POPUP keystore file
 BAD wrongformat: This isn’t a valid Media POPUP keystore file
-BAD huge_m: Exported Dec 20, 2026, 4:38 PM · Media POPUP 1.6.0 · Argon2id · AES-256 -> Wrong keystore password, or the file is damaged
+BAD huge_m: Exported Dec 24, 2026, 8:49 PM · Media POPUP 1.6.0 · Argon2id · AES-256 -> Wrong keystore password, or the file is damaged
 BAD badb64: This isn’t a valid Media POPUP keystore file -> Choose a keystore file first
 BAD badversion: This isn’t a valid Media POPUP keystore file
 BAD big: The file is larger than 10 MB
 SANITIZE toast: Import complete: 3 added, 0 skipped as duplicates; invalid entries ignored: 5
-  kept: [{'id': 'x1', 'platform': 'X', 'name': 'ok', 'notes': 0, 'keys': ['id', 'kind', 'name', 'platform', 'username', 'password', 'url', 'notes', 'authType']}, {'id': '05da26ac-18de-40a2-976f-21de4259f016', 'platform': '其他', 'name': '<img src=x onerror=a…(28)', 'notes': 0, 'keys': ['id', 'kind', 'name', 'platform', 'username', 'password', 'url', 'notes', 'authType']}, {'id': 'x6', 'platform': 'X', 'name': 'NNNNNNNNNNNNNNNNNNNN…(80)', 'notes': 500, 'keys': ['id', 'kind', 'name', 'platform', 'username', 'password', 'url', 'notes', 'authType']}]
+  kept: [{'id': 'x1', 'platform': 'X', 'name': 'ok', 'notes': 0, 'keys': ['id', 'kind', 'name', 'platform', 'username', 'password', 'url', 'notes', 'authType']}, {'id': '719a7b67-fa0d-4b24-9a6b-070ffa4ca13c', 'platform': '其他', 'name': '<img src=x onerror=a…(28)', 'notes': 0, 'keys': ['id', 'kind', 'name', 'platform', 'username', 'password', 'url', 'notes', 'authType']}, {'id': 'x6', 'platform': 'X', 'name': 'NNNNNNNNNNNNNNNNNNNN…(80)', 'notes': 500, 'keys': ['id', 'kind', 'name', 'platform', 'username', 'password', 'url', 'notes', 'authType']}]
   polluted? False | img rendered as element? False
 REGRESSION merge retained originals
 REGRESSION partial replacement blocked
 REGRESSION long fields intact and unique IDs
 REGRESSION isolated deletion and editor cleanup
+REGRESSION lock cancelled edit
+REGRESSION lock cancelled delete
+REGRESSION merge preserved credential variants
 page errors: []
 ### checks
+PASS  REGRESSION lock cancelled edit
+PASS  REGRESSION lock cancelled delete
+PASS  REGRESSION merge preserved credential variants
 PASS  REGRESSION merge retained originals
 PASS  REGRESSION partial replacement blocked
 PASS  REGRESSION long fields intact and unique IDs
@@ -236,6 +248,14 @@ AUTOFILL d: no-username-field not-submitted :: = | =
 AUTOFILL e: multiple-password-fields not-submitted :: email= | = | confirm=
 AUTOFILL f: unsafe-form not-submitted :: email= | =
 AUTOFILL g: submitted submitted :: email=u@x.com | =pw
+AUTOFILL m: unsafe-form not-submitted :: q= | email= | =
+AUTOFILL n: unsafe-form not-submitted :: q= | email= | =
+AUTOFILL o: unsafe-form not-submitted :: q= | email= | =
+AUTOFILL p: unsafe-form not-submitted :: q= | email= | =
+AUTOFILL q: unsafe-form not-submitted :: q= | email= | =
+AUTOFILL r: submitted submitted :: q= | email=u@x.com | =pw
+AUTOFILL s: unsafe-form not-submitted :: q= | email= | =
+AUTOFILL t: unsafe-form not-submitted :: q= | email=u@x.com | =
 AUTOFILL h: unsafe-form not-submitted :: q= | email= | =
 AUTOFILL i: unsafe-form not-submitted :: q= | email= | =
 AUTOFILL j: unsafe-form not-submitted :: q= | email= | =
@@ -247,6 +267,14 @@ PASS  AUTOFILL h: unsafe-form not-submitted
 PASS  AUTOFILL i: unsafe-form not-submitted
 PASS  AUTOFILL j: unsafe-form not-submitted
 PASS  AUTOFILL l: unsafe-form not-submitted
+PASS  AUTOFILL m: unsafe-form not-submitted
+PASS  AUTOFILL n: unsafe-form not-submitted
+PASS  AUTOFILL o: unsafe-form not-submitted
+PASS  AUTOFILL p: unsafe-form not-submitted
+PASS  AUTOFILL q: unsafe-form not-submitted
+PASS  AUTOFILL s: unsafe-form not-submitted
+PASS  AUTOFILL t: unsafe-form not-submitted
+PASS  AUTOFILL r: submitted submitted
 PASS  AUTOFILL k: submitted submitted
 PASS  AUTOFILL a: submitted submitted
 PASS  AUTOFILL b: unsafe-form not-submitted
@@ -265,15 +293,23 @@ COPY cleaned user: "admin" | address: "10.0.0.1reboot"
 REVEAL shows then auto-hides: True True
 REVEAL hidden on collapse: True
 UNSAVED clean editor closes at once: vaultView
-UNSAVED first Esc -> editorView | You have unsaved changes. Go back again to discard them.
+UNSAVED first Esc -> editorView | You have unsaved changes. Repeat the same action to discard them.
 UNSAVED second Esc -> vaultView
 UNSAVED unchanged edit closes at once: vaultView
+REGRESSION settings protected draft
+REGRESSION pending save froze editor
+REGRESSION lock cancelled pending permission
+REGRESSION lock and navigation cancelled export
 PAGINATION rows: 100 | more: Show more (4900 left) | after more: 200 | search hits: 1
-PERF 5000 entries: render 7 ms, search 3 ms, list nodes 2502
+PERF 5000 entries: render 5 ms, search 6 ms, list nodes 2502
 PERF fast: True
 HIGHLIGHT special case rows: 1
 errors []
 ### checks
+PASS  REGRESSION settings protected draft
+PASS  REGRESSION pending save froze editor
+PASS  REGRESSION lock cancelled pending permission
+PASS  REGRESSION lock and navigation cancelled export
 PASS  CLEAN import host: "evil\.examplerm -rf ~" \| user: "rootwhoami" \| notes: "line1\\nline2"
 PASS  CLEAN import name: "gnp\.exe" \| site user: "user" \| note: "A-1\\nB-2"
 PASS  DISPLAY no control/bidi chars outside notes: True
@@ -289,4 +325,4 @@ PASS  PERF fast: True
 PASS  HIGHLIGHT special case rows: 1
 PASS  ^errors \[\]
 
-# 103/103 checks passed
+# 121/121 checks passed

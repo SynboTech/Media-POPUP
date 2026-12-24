@@ -1,6 +1,20 @@
 # Security and functionality audit
 
-Media POPUP 1.7.2 includes the 1.7.0 and 1.7.1 changes on top of commit `cb4f6b8`. The review used synthetic data in Chrome for Testing 148 on macOS.
+Media POPUP 1.7.4 builds on `6705fe2`. The review used synthetic data in Chrome for Testing 148 on macOS.
+
+## Changes in 1.7.4
+
+- The login script requires a sign-in signal and rejects new-password markers, recognized registration or reset controls, and ambiguous forms. It rechecks the form after input events. This is a heuristic. An authorized website controls its own scripts and can read data entered on its pages.
+- Login and export capture the current session, view and vault revision. Locking or navigating away while waiting prevents subsequent credential dispatch or download initiation. This does not recall an action already dispatched.
+- The editor becomes inert during pending writes. Settings and Back share a discard guard. Each action requires its own confirmation, and further edits reset confirmation.
+- Regression tests use offline HTTPS fixtures, an actual Web Lock to delay saving, simulated permission results and a download click interceptor. They also verify the normal login dispatch path with a simulated recipient.
+
+## Changes in 1.7.3
+
+- Legacy vault upgrades and password changes use the password captured at submission. The extension verifies the proposed ciphertext in memory before it replaces the stored vault.
+- All vault writers use one exclusive Web Lock to compare the expected revision and write the new ciphertext. A second writer starting from the same revision must retry after unlocking.
+- Editing or deleting an item stages a new list. A failed or cancelled write cannot restore old plaintext after locking.
+- Merge skips entries only when their type and all stored fields except internal IDs match. Different credentials and card details survive as separate entries.
 
 ## Changes in 1.7.2
 
@@ -48,7 +62,7 @@ The following table describes the earlier changes. The stricter 1.7.2 rules abov
   - entries missing a required field are dropped and counted;
   - an unknown `kind` is treated as a website account and must pass the existing HTTPS checks.
 
-  Duplicate detection is type-aware: card type and number; system type, host, port and username; or note title and content.
+  Version 1.7.3 replaces the earlier identity-based duplicate rules.
 
 ## Findings and limits
 
@@ -58,7 +72,7 @@ The following table describes the earlier changes. The stricter 1.7.2 rules abov
 4. **Note masking is visual only.** `-webkit-text-security` hides note content on screen. The text is still in the page's DOM like any other field, and screen readers can read it.
 5. **Hostile addresses (reduced in 1.7.1).** Control characters are stripped before anything single-line is copied. When the SSH command is refused, the copied address can still contain shell metacharacters such as `;` or `|`, so addresses from untrusted imports should not be pasted into a terminal unchecked.
 6. **Older versions and new keystores.** 1.6.0 accepts a 1.7.0 keystore but drops card, system and note entries as invalid (counted in the import message). It never misreads them.
-7. **Concurrent windows (unchanged, reduced).** The check-before-write and the change listener prevent most conflicting writes. `chrome.storage` has no transactions, so a gap of a few milliseconds remains.
+7. **Concurrent windows.** Coordination covers extension writers sharing the same Web Lock. Direct changes to browser storage outside this protocol are not transactional.
 8. **Keystore files and untrusted imports (unchanged).** A leaked keystore allows offline guessing of the master password that was in use at export time. An imported entry can add sign-in targets, so review entries from untrusted files before using **Sign in**.
 9. **Autofill compatibility (unchanged).** Autofill applies only to website accounts. Multi-step, SSO, wallet, CAPTCHA and code-based sign-ins may need manual completion.
 10. **Verification boundary.** The run used synthetic data in Chrome for Testing on macOS. It did not cover regular Chrome or Edge profiles, the "Ask where to save each file" download dialog, real clipboard permissions, or sign-in on live websites.
@@ -69,7 +83,7 @@ The following table describes the earlier changes. The stricter 1.7.2 rules abov
 - Static search: no `innerHTML`, `eval`, `new Function`, `fetch`, `XMLHttpRequest`, external messaging or `web_accessible_resources`.
 - Translations: 291 matching keys in Simplified Chinese, Traditional Chinese and English.
 - `python tests/e2e/run_all.py`: See `tests/e2e/results.log` and `tests/e2e/results-zh.log` for the English and Simplified Chinese results. The scripts cover:
-  - **Vault encryption** (`vault_crypto.py`): creation, wrong and correct passwords, v1 and v2 migration, tampering with each of the four KDF settings, master password change, and forced migration rollback.
+  - **Vault encryption** (`vault_crypto.py`): creation, wrong and correct passwords, v1 and v2 migration, tampering with each of the four KDF settings, master password change, and preservation of the original after forced migration failure.
   - **Windows and conflicts:** cross-window locking (`two_windows.py`) and refusal of a stale write (`write_conflict.py`).
   - **Keystore** (`keystore.py`): export, import, merge, replace, and six hostile files.
   - **Independent decryption** of an exported keystore with `argon2-cffi` and `cryptography` (`verify_keystore.py`).

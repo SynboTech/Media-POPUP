@@ -37,5 +37,27 @@ async def main():
     await b.fill('#curMaster','correct horse battery'); await b.fill('#nextMaster','brand new phrase 42'); await b.fill('#nextConfirm','brand new phrase 42'); await b.click('#changeBtn')
     await waitfor(b,"currentView==='settingsView'"); await a.wait_for_timeout(300)
     print('after B changes master: A =', await a.evaluate('currentView'), '| B =', await b.evaluate('currentView'))
+    await a.fill('#master','brand new phrase 42')
+    await a.click('#unlockBtn')
+    await waitfor(a,"currentView==='vaultView'")
+    # Hold the real browser lock until both writers have captured the same revision.
+    await a.evaluate('''() => {
+      window.hold = navigator.locks.request('media-popup-vault',
+        () => new Promise(resolve => { window.releaseWrite = resolve; }));
+    }''')
+    await waitfor(a, '!!window.releaseWrite')
+    for page, name in [(a,'A'),(b,'B')]:
+      await page.evaluate('''name => {
+        window.result = save([...vault, {id:name,kind:'note',name,content:'sample'}])
+          .then(()=>true,()=>false);
+      }''', name)
+    await waitfor(a, "navigator.locks.query().then(s=>s.pending.filter(x=>x.name==='media-popup-vault').length===2)")
+    await a.evaluate('releaseWrite()')
+    results = [await page.evaluate('window.result') for page in (a,b)]
+    ids = await a.evaluate("openVault('brand new phrase 42').then(v=>v.entries.map(e=>e.id))")
+    assert sum(results)==1 and ids==['1', 'A' if results[0] else 'B'], (results,ids)
+    loser = b if results[0] else a
+    await waitfor(loser, "currentView==='unlockView' && !key && vault.length===0")
+    print('REGRESSION one acknowledged writer and one conflict')
     print('errors', errs); await ctx.close()
 asyncio.run(main())

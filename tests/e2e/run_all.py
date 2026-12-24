@@ -10,6 +10,7 @@ import os, re, subprocess, sys, tempfile, datetime, pathlib
 HERE = pathlib.Path(__file__).resolve().parent
 EXPECT = {
   'vault_crypto.py': [
+    'REGRESSION migration used submitted password', 'REGRESSION unconfirmed password refused',
     r"A stored: 3 \{.*'name': 'argon2id'", r"A wrong pw -> unlockView", r"A right pw -> vaultView",
     r'B v1 -> view vaultView, toast "Upgraded to Argon2id encryption", stored v3 .* entries True',
     r'B v2 -> view vaultView, toast "Upgraded to Argon2id encryption", stored v3 .* entries True',
@@ -18,9 +19,10 @@ EXPECT = {
     r"E old pw -> unlockView", r"E new pw -> vaultView",
     r"F rollback -> view vaultView .* stored v 2", r"F next unlock \(argon ok\) -> vaultView v 3",
     r"console errors/warnings: \[\]"],
-  'two_windows.py': [r"after A saves: A = vaultView \| B = unlockView", r"after B changes master: A = unlockView", r"^errors \[\]"],
+  'two_windows.py': ['REGRESSION one acknowledged writer and one conflict', r"after A saves: A = vaultView \| B = unlockView", r"after B changes master: A = unlockView", r"^errors \[\]"],
   'write_conflict.py': [r"CAS stale save -> rejected:conflict \| storage unchanged: True \| view: unlockView .* vault in memory: 0", r"^errors \[\]"],
   'keystore.py': [
+    'REGRESSION lock cancelled edit', 'REGRESSION lock cancelled delete', 'REGRESSION merge preserved credential variants',
     'REGRESSION merge retained originals', 'REGRESSION partial replacement blocked',
     'REGRESSION long fields intact and unique IDs', 'REGRESSION isolated deletion and editor cleanup',
     r"EXPORT wrong pw -> invalid: true", r"EXPORT file: .* pattern ok: True", r"plaintext leak: False", r"EXPORT pw field cleared: True",
@@ -46,12 +48,15 @@ EXPECT = {
     r"'cardType': 'other'.*'cvv': '', 'pin': ''", r"polluted\? False \| script/img elements in list: 0",
     r"re-import toast: .*0 added, 8 skipped", r"^errors \[\]"],
   'autofill.py': [
-    *[f'AUTOFILL {case}: unsafe-form not-submitted' for case in 'hijl'],
+    *[f'AUTOFILL {case}: unsafe-form not-submitted' for case in 'hijlmnopqst'],
+    r"AUTOFILL r: submitted submitted",
     r"AUTOFILL k: submitted submitted",
     r"AUTOFILL a: submitted submitted", r"AUTOFILL b: unsafe-form not-submitted", r"AUTOFILL c: submitted submitted",
     r"AUTOFILL d: no-username-field not-submitted", r"AUTOFILL e: multiple-password-fields not-submitted",
     r"AUTOFILL f: unsafe-form not-submitted", r"AUTOFILL g: submitted submitted", r"AUTOFILL origin check: origin-mismatch"],
   'hardening.py': [
+    'REGRESSION settings protected draft', 'REGRESSION pending save froze editor',
+    'REGRESSION lock cancelled pending permission', 'REGRESSION lock and navigation cancelled export',
     r'CLEAN import host: "evil\.examplerm -rf ~" \| user: "rootwhoami" \| notes: "line1\\nline2"',
     r'CLEAN import name: "gnp\.exe" \| site user: "user" \| note: "A-1\\nB-2"',
     r"DISPLAY no control/bidi chars outside notes: True", r'COPY cleaned user: "admin" \| address: "10\.0\.0\.1reboot"',

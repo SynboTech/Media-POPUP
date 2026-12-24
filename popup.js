@@ -99,6 +99,7 @@ let form = { kind: 'site', platform: 'X', auth: 'bearer', cardType: 'payment', s
 let saving = Promise.resolve();
 let idleTimer = null;
 let currentView = null;
+let viewRevision = 0;
 let choiceKind = null;
 const PAGE_SIZE = 100;          // 列表每次渲染的条目数，避免大保险箱卡顿
 let renderLimit = PAGE_SIZE;
@@ -106,6 +107,7 @@ let infoCache = new WeakMap();   // 条目 → 显示文字与搜索文本（切
 let REVEAL_MS = 30000;           // “显示”的卡号、笔记在 30 秒后自动重新遮住
 let editorSnapshot = '';         // 打开编辑器时的表单状态，用于提示未保存的修改
 let discardArmed = false;
+let discardTimer;
 let searchTimer = null;
 
 /* ================= 工具 ================= */
@@ -208,7 +210,7 @@ function generatePassword(length = 20) {
  * v3（当前）：Argon2id 派生 256 位密钥 → AES-256-GCM；KDF 参数作为 AAD 参与认证，篡改即解密失败
  * v2（1.3.x）：PBKDF2-SHA-256 60 万次 + AES-256-GCM（含 AAD）
  * v1（1.2.0）：PBKDF2-SHA-256 60 万次 + AES-256-GCM（无 AAD）
- * v1/v2 在成功解锁后自动迁移到 v3，并回读校验，失败则回滚。 */
+ * v1/v2 在成功解锁后自动迁移到 v3，先验证新密文再替换旧数据。 */
 const ARGON2_DEFAULT = Object.freeze({ name: 'argon2id', m: 65536, t: 3, p: 4 }); // 64 MiB、3 轮、4 通道
 const ARGON2_BOUNDS = { m: [19456, 262144], t: [1, 10], p: [1, 8] }; // 上限 256 MiB，防止恶意文件耗尽内存
 const PBKDF2_ITERATIONS = 600000;
@@ -246,37 +248,54 @@ async function newMasterKey(password) {
   return { key: await deriveArgon2(password, s, ARGON2_DEFAULT), salt: s, keyInfo: { version: 3, kdf: argonKdf(ARGON2_DEFAULT) } };
 }
 
-async function writeVault(entries = vault, active = () => true) {
-  const session = key;
-  if (!session || !active()) throw Error('cancelled');
-  const iv = crypto.getRandomValues(new Uint8Array(12));
-  const v3 = keyInfo.version === 3;
-  const aad = v3 ? aadV3(keyInfo.kdf) : aadV2(keyInfo.iterations);
-  const data = await crypto.subtle.encrypt({ name: 'AES-GCM', iv, additionalData: aad }, key, enc.encode(JSON.stringify({ entries })));
-  // 写入前确认存储仍是本窗口最后看到的版本；否则说明其他窗口已修改，放弃写入并锁定，避免覆盖对方的数据
-  const { vault: current } = await chrome.storage.local.get('vault');
-  if (key !== session || !active()) throw Error('cancelled');
-  if ((current?.iv ?? null) !== knownIv) {
-    setTimeout(() => lock('changedElsewhere'), 0);
-    throw Object.assign(Error('conflict'), { conflict: true });
-  }
-  const previousIv = knownIv;
-  knownIv = b64(iv); // 必须在 set 前设置，以识别本窗口触发的 onChanged
-  try {
-    await chrome.storage.local.set({
-      vault: {
-        version: v3 ? 3 : 2,
-        kdf: v3 ? argonKdf(keyInfo.kdf) : { name: 'PBKDF2', hash: 'SHA-256', iterations: keyInfo.iterations },
-        salt: b64(salt), iv: b64(iv), data: b64(new Uint8Array(data))
+// Capture the key and revision when the request is made, before waiting for another writer.
+function save(entries = vault, active = () => true, replacement = null, verifyPassword) {
+  const session = key, expectedIv = knownIv;
+  const material = replacement || { key, salt, keyInfo };
+  const valid = () => session && key === session && active();
+  const write = async () => {
+    if (!valid()) throw Error('cancelled');
+    const iv = crypto.getRandomValues(new Uint8Array(12));
+    const info = material.keyInfo;
+    const v3 = info.version === 3;
+    const aad = v3 ? aadV3(info.kdf) : aadV2(info.iterations);
+    const data = await crypto.subtle.encrypt({ name: 'AES-GCM', iv, additionalData: aad },
+      material.key, enc.encode(JSON.stringify({ entries })));
+    const blob = {
+      version: info.version,
+      kdf: v3 ? argonKdf(info.kdf) : { name: 'PBKDF2', hash: 'SHA-256', iterations: info.iterations },
+      salt: b64(material.salt), iv: b64(iv), data: b64(new Uint8Array(data))
+    };
+    if (replacement) {
+      const check = await decryptBlob(blob, verifyPassword);
+      if (JSON.stringify(check.entries) !== JSON.stringify(entries)) throw Error('verify');
+    }
+    // All extension windows share this lock. Keep the revision check and set together.
+    await navigator.locks.request('media-popup-vault', async () => {
+      const { vault: current } = await chrome.storage.local.get('vault');
+      if (!valid()) throw Error('cancelled');
+      if ((current?.iv ?? null) !== expectedIv || knownIv !== expectedIv) {
+        lock('changedElsewhere');
+        throw Error('conflict');
       }
+      knownIv = blob.iv;
+      try {
+        await chrome.storage.local.set({ vault: blob });
+      } catch (error) {
+        if (key === session) knownIv = expectedIv;
+        throw error;
+      }
+      if (!valid()) {
+        if (key === session) lock('changedElsewhere');
+        throw Error('cancelled');
+      }
+      if (replacement) ({ key, salt, keyInfo } = replacement);
+      vault = entries;
     });
-  } catch (error) {
-    if (key === session) knownIv = previousIv;
-    throw error;
-  }
+  };
+  saving = saving.catch(() => {}).then(write);
+  return saving;
 }
-const save = (entries = vault, active) =>
-  (saving = saving.catch(() => {}).then(() => writeVault(entries, active)));
 
 // 校验并解密一个保险箱数据块（本机存储或导入的 Keystore 共用），兼容 v1 / v2 / v3
 async function decryptBlob(stored, password) {
@@ -319,28 +338,15 @@ async function openVault(password) {
   return decryptBlob(stored, password);
 }
 
-// 迁移到 Argon2id：写入新格式 → 用主密码完整回读校验 → 失败则恢复原数据
 async function upgradeVault(password) {
-  const { vault: original } = await chrome.storage.local.get('vault');
-  const prev = { key, salt, keyInfo };
+  const session = key;
   try {
-    ({ key, salt, keyInfo } = await newMasterKey(password));
-    await save();
-    const check = await openVault(password);
-    if (check.keyInfo.version !== 3 || JSON.stringify(check.entries) !== JSON.stringify(vault)) throw Error('verify');
+    const replacement = await newMasterKey(password);
+    if (key !== session) throw Error('cancelled');
+    await save(vault, () => key === session, replacement, password);
     return true;
   } catch (error) {
-    ({ key, salt, keyInfo } = prev);
-    if (error?.conflict) return false; // 其他窗口已写入新数据，不能用旧数据覆盖
-    const { vault: current } = await chrome.storage.local.get('vault');
-    if ((current?.iv ?? null) !== knownIv) {
-      setTimeout(() => lock('changedElsewhere'), 0);
-      return false; // 回读时若其他窗口已写入，不可用旧数据回滚
-    }
-    const attemptedIv = knownIv;
-    knownIv = original?.iv ?? null;
-    try { await chrome.storage.local.set({ vault: original }); }
-    catch (restoreError) { knownIv = attemptedIv; throw restoreError; }
+    if (key !== session) throw error;
     return false;
   }
 }
@@ -355,6 +361,7 @@ function updateStatus() {
 }
 
 function show(name) {
+  viewRevision++;
   if (currentView === 'editorView' && name !== currentView) clearEditor();
   if (currentView === 'importView' && name !== currentView) resetImport();
   if (currentView === 'changeView' && name !== currentView) $('changeForm').reset();
@@ -370,17 +377,22 @@ function show(name) {
   updateStatus();
 }
 
+function canLeaveEditor(destination) {
+  if (currentView !== 'editorView') return true;
+  if ($('saveBtn').disabled) return false;
+  if (discardArmed === destination || editorState() === editorSnapshot) return true;
+  discardArmed = destination;
+  clearTimeout(discardTimer);
+  discardTimer = setTimeout(() => { discardArmed = false; }, 3000);
+  toast(t('unsavedChanges'), 'error');
+  return false;
+}
+
 function goBack() {
   const parent = $(currentView)?.dataset.parent;
   if (!parent) return false;
   if (currentView === 'editorView') {
-    // 有未保存的修改时，第一次返回只提醒，3 秒内再按一次才放弃
-    if (!discardArmed && editorState() !== editorSnapshot) {
-      discardArmed = true;
-      setTimeout(() => { discardArmed = false; }, 3000);
-      toast(t('unsavedChanges'), 'error');
-      return true;
-    }
+    if (!canLeaveEditor(parent)) return true;
     backToVault();
   } else if (parent === 'settingsView') openSettings();
   else { render(); show('vaultView'); }
@@ -388,6 +400,7 @@ function goBack() {
 }
 
 function lock(noteKey, params) {
+  $('master').value = '';
   key = null; salt = null; keyInfo = null; knownIv = null; vault = []; editing = null;
   importFile = null; $('exportPw').value = ''; $('importPw').value = '';
   if (currentView !== 'editorView') clearEditor();
@@ -685,21 +698,29 @@ function validUrl(value) {
 }
 
 const BG_ERRORS = { E_BAD_ENTRY: 'badEntry', E_NOT_GRANTED: 'notGranted' };
+// Pending actions belong to one unlocked view and one vault revision.
+function actionGuard() {
+  const session = key, revision = viewRevision, iv = knownIv;
+  return () => !!session && key === session && revision === viewRevision && iv === knownIv;
+}
+
 async function login(entry, btn) {
+  const active = actionGuard();
+  if (!active() || btn.disabled || !vault.includes(entry)) return;
   let url, origin;
   try { url = validUrl(entry.url); origin = new URL(url).origin; } catch (e) { toast(e.message, 'error'); return; }
-  // permissions.request 必须是点击后的第一个异步调用
-  let granted = false;
-  try { granted = await chrome.permissions.request({ origins: [`${origin}/*`] }); } catch { granted = false; }
-  if (!granted) { toast(t('notGranted'), 'error'); return; }
   btn.disabled = true;
   btn.textContent = t('opening');
   try {
+    const granted = await chrome.permissions.request({ origins: [`${origin}/*`] }).catch(() => false);
+    if (!active() || !vault.includes(entry)) return;
+    if (!granted) { toast(t('notGranted'), 'error'); return; }
     const result = await chrome.runtime.sendMessage({ type: 'LOGIN', entry: { url, username: entry.username, password: entry.password } });
+    if (!active()) return;
     if (!result?.ok) throw Error(t(BG_ERRORS[result?.error] || 'openFailed'));
     toast(t('loginOpened', { host: new URL(url).host }));
   } catch (error) {
-    toast(error.message || t('loginFailed'), 'error');
+    if (active()) toast(error.message || t('loginFailed'), 'error');
   } finally {
     btn.disabled = false;
     btn.textContent = t('signIn');
@@ -987,21 +1008,31 @@ async function submitEntry(event) {
   $('entryForm').querySelectorAll('[aria-invalid]').forEach(i => i.removeAttribute('aria-invalid'));
   const entry = readEntry();
   if (!entry) return;
-  const before = vault;
   if (!editing && vault.length >= KS_MAX_ENTRIES) return toast(t('tooMany'), 'error');
   const isNew = !vault.some(e => e.id === entry.id);
-  vault = isNew ? [...vault, entry] : vault.map(e => e.id === entry.id ? entry : e);
+  const next = isNew ? [...vault, entry] : vault.map(e => e.id === entry.id ? entry : e);
+  await saveEditor(next, isNew ? 'saved' : 'updated', 'saveFailed');
+}
+
+async function saveEditor(next, message, failure) {
   const btn = $('saveBtn');
+  if (!key || btn.disabled) return;
+  const revision = viewRevision;
+  const active = () => revision === viewRevision && currentView === 'editorView';
   setBusy(btn, true);
+  $('deleteBtn').disabled = true;
+  $('entryForm').inert = true;
   try {
-    await save();
-    toast(t(isNew ? 'saved' : 'updated'));
+    await save(next, active);
+    if (!active()) return;
+    toast(t(message));
     backToVault();
   } catch {
-    vault = before;
-    toast(t('saveFailed'), 'error');
+    if (active()) toast(t(failure), 'error');
   } finally {
     setBusy(btn, false);
+    $('entryForm').inert = false;
+    $('deleteBtn').disabled = false;
   }
 }
 
@@ -1023,16 +1054,7 @@ async function onDelete() {
     deleteTimer = setTimeout(disarmDelete, 3000);
     return;
   }
-  const before = vault;
-  vault = vault.filter(e => e.id !== editing);
-  try {
-    await save();
-    toast(t('deleted'));
-    backToVault();
-  } catch {
-    vault = before;
-    toast(t('deleteFailed'), 'error');
-  }
+  await saveEditor(vault.filter(e => e.id !== editing), 'deleted', 'deleteFailed');
 }
 
 /* ================= 设置（二级菜单） ================= */
@@ -1072,20 +1094,29 @@ async function changeMaster(event) {
   event.preventDefault();
   const cur = $('curMaster'), next = $('nextMaster'), confirmEl = $('nextConfirm');
   [cur, next, confirmEl].forEach(i => i.removeAttribute('aria-invalid'));
-  if (strength(next.value).level < 2) return invalid(next, 'errNewWeak');
-  if (next.value !== confirmEl.value) return invalid(confirmEl, 'errNewMismatch');
   const btn = $('changeBtn');
+  if (btn.disabled || !key) return;
+  const password = next.value, previous = cur.value;
+  if (strength(password).level < 2) return invalid(next, 'errNewWeak');
+  if (password !== confirmEl.value) return invalid(confirmEl, 'errNewMismatch');
+  const session = key, revision = viewRevision;
+  const active = () => viewRevision === revision && currentView === 'changeView';
+  const fields = [cur, next, confirmEl];
+  fields.forEach(field => { field.readOnly = true; });
   setBusy(btn, true);
   try {
-    try { await openVault(cur.value); } catch { return invalid(cur, 'errCurWrong'); }
-    const prev = { key, salt, keyInfo };
-    ({ key, salt, keyInfo } = await newMasterKey(next.value));
-    try { await save(); } catch (e) { ({ key, salt, keyInfo } = prev); throw e; }
+    try { await openVault(previous); } catch { if (active()) invalid(cur, 'errCurWrong'); return; }
+    if (!active() || key !== session) return;
+    const replacement = await newMasterKey(password);
+    if (!active() || key !== session) return;
+    await save(vault, active, replacement, password);
+    if (!active()) return;
     toast(t('masterUpdated'));
     openSettings();
   } catch {
-    toast(t('updateFailed'), 'error');
+    if (active()) toast(t('updateFailed'), 'error');
   } finally {
+    fields.forEach(field => { field.readOnly = false; });
     setBusy(btn, false);
   }
 }
@@ -1207,15 +1238,23 @@ async function doExport(event) {
   pw.removeAttribute('aria-invalid');
   if (!pw.value) return invalid(pw, 'errPass');
   const btn = $('exportBtn');
+  const active = actionGuard();
+  if (!active() || btn.disabled || currentView !== 'exportView') return;
+  const password = pw.value;
   setBusy(btn, true);
   try {
     await saving.catch(() => {});
-    let verified;
-    try { verified = await openVault(pw.value); } catch { return invalid(pw, 'errCurWrong'); }
+    if (!active()) return;
     const { vault: stored } = await chrome.storage.local.get('vault');
-    if (stored?.iv !== verified.iv) throw Error('vault-changed');
+    if (!active()) return;
+    if (stored?.iv !== knownIv) return lock('changedElsewhere');
+    let verified;
+    try { verified = await decryptBlob(stored, password); }
+    catch { if (active()) invalid(pw, 'errCurWrong'); return; }
+    if (!active()) return;
     const now = new Date();
     const vaultId = await vaultIdOf(stored.salt);
+    if (!active()) return;
     const payload = {
       format: KS_FORMAT,
       formatVersion: KS_FORMAT_VERSION,
@@ -1237,7 +1276,7 @@ async function doExport(event) {
     pw.value = '';
     toast(t('exported', { file: name }));
   } catch {
-    toast(t('exportFailed'), 'error');
+    if (active()) toast(t('exportFailed'), 'error');
   } finally {
     setBusy(btn, false);
   }
@@ -1385,16 +1424,6 @@ function sanitizeEntries(list) {
 
 const ENTRY_FIELDS = ['platform', 'name', 'username', 'password', 'url', 'notes', 'authType', 'cardType', 'holder', 'number', 'expiry', 'cvv', 'pin', 'issuer', 'sysType', 'host', 'port', 'content'];
 const sameEntry = (a, b) => kindOf(a) === kindOf(b) && ENTRY_FIELDS.every(k => String(a[k] ?? '') === String(b[k] ?? ''));
-// “同一个账户”的判断随类型不同
-function sameAccount(a, b) {
-  const k = kindOf(a);
-  if (k !== kindOf(b)) return false;
-  if (k === 'card') return a.cardType === b.cardType && digitsOf(a.number) === digitsOf(b.number);
-  if (k === 'system') return a.sysType === b.sysType && a.host === b.host && String(a.port ?? '') === String(b.port ?? '') && (a.username ?? '') === (b.username ?? '');
-  if (k === 'note') return a.name === b.name && a.content === b.content;
-  return a.platform === b.platform && a.username === b.username && a.url === b.url && a.password === b.password;
-}
-
 let importArmTimer;
 function disarmImport() {
   clearTimeout(importArmTimer);
@@ -1444,7 +1473,7 @@ async function doImport(event) {
       next = [...vault];
       for (const e of entries) {
         const byId = next.find(x => x.id === e.id);
-        if ((byId && sameEntry(byId, e)) || next.some(x => sameAccount(x, e))) { skipped++; continue; }
+        if (next.some(x => sameEntry(x, e))) { skipped++; continue; }
         next.push(byId ? { ...e, id: crypto.randomUUID() } : e);
         added++;
       }
@@ -1457,7 +1486,6 @@ async function doImport(event) {
         if (key === session) lock('changedElsewhere');
         return;
       }
-      vault = next;
     }
     pw.value = '';
     importFile = null;
@@ -1587,17 +1615,23 @@ $('unlockForm').addEventListener('submit', async event => {
   const label = btn.querySelector('span');
   setMsg($('unlockError'), null);
   input.removeAttribute('aria-invalid');
-  if (!input.value) { input.focus(); return; }
+  if (btn.disabled) return;
+  const password = input.value;
+  if (!password) { input.focus(); return; }
+  input.readOnly = true;
   label.dataset.i18n = 'unlocking';
   setBusy(btn, true, t('unlocking'));
   try {
-    const opened = await openVault(input.value);
+    const opened = await openVault(password);
+    const { vault: current } = await chrome.storage.local.get('vault');
+    if (current?.iv !== opened.iv) { lock('changedElsewhere'); return; }
     vault = uniqueIds(opened.entries); key = opened.key; salt = opened.salt; keyInfo = opened.keyInfo; knownIv = opened.iv;
     let upgraded = null;
     if (opened.needsUpgrade) {
       label.dataset.i18n = 'upgrading';
       label.textContent = t('upgrading');
-      upgraded = await upgradeVault(input.value);
+      upgraded = await upgradeVault(password);
+      if (!key) return;
     }
     input.value = '';
     setReveal(input, false);
@@ -1605,18 +1639,24 @@ $('unlockForm').addEventListener('submit', async event => {
     if (upgraded === true) toast(t('upgraded'));
     else if (upgraded === false) toast(t('upgradeFailed'), 'error');
   } catch {
-    key = null; keyInfo = null;
+    if (key) lock();
     input.setAttribute('aria-invalid', 'true');
     setMsg($('unlockError'), 'unlockError');
     input.select();
   } finally {
+    input.readOnly = false;
     label.dataset.i18n = 'unlock';
     setBusy(btn, false, t('unlock'));
   }
 });
 
 $('lockBtn').addEventListener('click', () => lock('locked'));
-$('settingsBtn').addEventListener('click', openSettings);
+$('settingsBtn').addEventListener('click', () => {
+  if (canLeaveEditor('settingsView')) openSettings();
+});
+for (const event of ['input', 'click']) {
+  $('entryForm').addEventListener(event, () => { discardArmed = false; });
+}
 document.querySelectorAll('[data-back]').forEach(b => b.addEventListener('click', goBack));
 document.querySelectorAll('[data-go="changeView"]').forEach(b => b.addEventListener('click', openChange));
 document.querySelectorAll('[data-go="sitesView"]').forEach(b => b.addEventListener('click', openSites));
