@@ -23,7 +23,7 @@ const PLATFORMS = [
 const MCP = { id: 'MCP', mono: 'M', color: '#7462dc', url: '' };
 const platformOf = id => id === 'MCP' ? MCP : (PLATFORMS.find(p => p.id === id) || PLATFORMS[PLATFORMS.length - 1]);
 const platformLabel = p => p.labelKey ? t(p.labelKey) : (p.label || p.id);
-const isDefaultUrl = url => !url || PLATFORMS.some(p => p.url && p.url === url);
+let suggestedUrl = false;
 
 /* ================= 条目类型 =================
  * 每个条目都有 kind：site（网站账户）| mcp | card（卡片）| system（系统账号）| note（安全笔记）。
@@ -170,14 +170,17 @@ function refreshMsgs() {
   });
 }
 
+const characters = new Intl.Segmenter(undefined, { granularity: 'grapheme' });
 function strength(pw) {
+  let length = 0;
+  for (const _ of characters.segment(pw)) if (++length === 16) break;
   if (!pw) return { level: 0, key: 'meterHint' };
   const classes = [/[a-z]/, /[A-Z]/, /\d/, /[^A-Za-z0-9]/].filter(r => r.test(pw)).length;
-  if (pw.length < 9) return { level: 1, key: 'meterShort', params: { n: 9 - pw.length } };
-  if (new Set(pw).size < 4) return { level: 1, key: 'meterRepeat' };
+  if (length < 9) return { level: 1, key: 'meterShort', params: { n: 9 - length } };
+  if (new Set(pw).size < 4) return { level: 2, key: 'meterRepeat' };
   let level = 2;
-  if (pw.length >= 12 && classes >= 2) level = 3;
-  if ((pw.length >= 16 && classes >= 2) || (pw.length >= 12 && classes >= 3)) level = 4;
+  if (length >= 12 && classes >= 2) level = 3;
+  if ((length >= 16 && classes >= 2) || (length >= 12 && classes >= 3)) level = 4;
   return { level, key: `meter${level}` };
 }
 function bindMeter(input, meter, text) {
@@ -453,7 +456,7 @@ function itemInfo(e) {
   const k = kindOf(e);
   if (k === 'mcp') {
     const host = hostOf(e.url);
-    return { small: ['MCP', e.username, host].filter(Boolean).join(' · '), hay: [e.name, e.username, e.notes, host, 'mcp'] };
+    return { small: ['MCP', e.username, host].filter(Boolean).join(' · '), hay: [e.name, e.username, host, 'mcp'] };
   }
   if (k === 'card') {
     const ct = cardTypeOf(e.cardType);
@@ -464,13 +467,13 @@ function itemInfo(e) {
   if (k === 'system') {
     const st = sysTypeOf(e.sysType);
     const where = e.sysType === 'wifi' ? e.host : (e.username ? `${e.username}@${sysAddress(e)}` : sysAddress(e));
-    return { small: [t(st.key), where].filter(Boolean).join(' · '), hay: [e.name, e.host, e.username, e.notes, t(st.key)] };
+    return { small: [t(st.key), where].filter(Boolean).join(' · '), hay: [e.name, e.host, e.username, t(st.key)] };
   }
   if (k === 'note') {
     return { small: `${t('noteSub')} · ${t('noteMeta', { n: (e.content || '').length })}`, hay: [e.name, t('noteSub')] };
   }
   const p = platformOf(e.platform);
-  return { small: `${platformLabel(p)} · ${e.username}`, hay: [e.platform, platformLabel(p), e.name, e.username, e.notes, hostOf(e.url)] };
+  return { small: `${platformLabel(p)} · ${e.username}`, hay: [e.platform, platformLabel(p), e.name, e.username, hostOf(e.url)] };
 }
 
 function avatarFor(e) {
@@ -757,14 +760,31 @@ function renderTypeChips() {
 }
 
 function selectPlatform(id) {
-  const prev = platformOf(form.platform);
   form.platform = id;
   const url = $('loginUrl').value.trim();
-  if (!url || url === prev.url) $('loginUrl').value = platformOf(id).url;
+  if (!url || suggestedUrl) {
+    $('loginUrl').value = platformOf(id).url;
+    suggestedUrl = true;
+  }
   $('platforms').querySelectorAll('.chip').forEach(c => c.setAttribute('aria-checked', String(c.dataset.platform === id)));
 }
 
+// A type change must never silently discard fields it would hide.
+function canSwitchType(attribute, id) {
+  for (const group of $('entryForm').querySelectorAll('[' + attribute + ']')) {
+    if (group.getAttribute(attribute).split(' ').includes(id)) continue;
+    const input = group.querySelector('input');
+    if (input?.value) {
+      input.focus();
+      toast(t('clearBeforeSwitch', { field: input.labels[0].textContent.trim() }), 'error');
+      return false;
+    }
+  }
+  return true;
+}
+
 function setCardType(id) {
+  if (!canSwitchType('data-card-for', id)) return;
   form.cardType = id;
   $('cardTypes').querySelectorAll('.chip').forEach(c => c.setAttribute('aria-checked', String(c.dataset.type === id)));
   applyVisibility();
@@ -773,6 +793,7 @@ function setCardType(id) {
 }
 
 function setSysType(id) {
+  if (!canSwitchType('data-sys-for', id)) return;
   form.sysType = id;
   $('sysTypes').querySelectorAll('.chip').forEach(c => c.setAttribute('aria-checked', String(c.dataset.type === id)));
   applyVisibility();
@@ -798,6 +819,8 @@ function applyKindLabels() {
   $('urlLabel').textContent = t(mcp ? 'mcpUrl' : 'loginUrl');
   $('username').placeholder = t(mcp ? 'usernamePhMcp' : 'usernamePh');
   $('password').placeholder = t(mcp ? 'apiKeyPh' : 'passwordPh');
+  $('sysPass').placeholder = '';
+  if (originalMultilineSecret()) $(k === 'system' ? 'sysPass' : 'password').placeholder = t('keepMultiline');
   $('loginUrl').placeholder = mcp ? 'https://example.com/mcp' : 'https://example.com/login';
   $('accountName').placeholder = t({ site: 'namePhSite', mcp: 'namePhMcp', card: 'namePhCard', system: 'namePhSystem', note: 'namePhNote' }[k]);
 
@@ -823,8 +846,11 @@ function setKind(kind) {
   document.querySelectorAll('#kindPicker [data-kind]').forEach(b => b.setAttribute('aria-checked', String(b.dataset.kind === kind)));
   if (kind === 'site' || kind === 'mcp') {
     const url = $('loginUrl').value.trim();
-    if (kind === 'mcp' && isDefaultUrl(url)) $('loginUrl').value = '';
-    if (kind === 'site' && !url) $('loginUrl').value = platformOf(form.platform).url;
+    if (kind === 'mcp' && suggestedUrl) $('loginUrl').value = '';
+    if (kind === 'site' && !url && !editing) {
+      $('loginUrl').value = platformOf(form.platform).url;
+      suggestedUrl = true;
+    }
   }
   applyVisibility();
   resetUrlHint();
@@ -883,6 +909,13 @@ function clearEditor() {
   editing = null;
 }
 
+// Single-line inputs strip CR/LF. Keep an imported multiline secret until replaced.
+function originalMultilineSecret() {
+  if (!editing) return '';
+  const value = vault.find(e => e.id === editing)?.password;
+  return /[\r\n]/.test(value) ? value : '';
+}
+
 function edit(entry = null) {
   clearEditor();
   editing = entry?.id ?? null;
@@ -899,8 +932,9 @@ function edit(entry = null) {
   $('notes').value = v('notes');
   if (kind === 'site' || kind === 'mcp') {
     $('username').value = v('username');
-    $('password').value = v('password');
+    $('password').value = originalMultilineSecret() ? '' : v('password');
   }
+  suggestedUrl = !entry && kind === 'site';
   $('loginUrl').value = (kind === 'site' || kind === 'mcp') && entry ? v('url') : (kind === 'site' ? platformOf(form.platform).url : '');
   if (kind === 'card') {
     $('cardHolder').value = v('holder');
@@ -914,7 +948,7 @@ function edit(entry = null) {
     $('sysHost').value = v('host');
     $('sysPort').value = v('port');
     $('sysUser').value = v('username');
-    $('sysPass').value = v('password');
+    $('sysPass').value = originalMultilineSecret() ? '' : v('password');
   }
   if (kind === 'note') $('noteContent').value = v('content');
   renderPlatformChips();
@@ -959,7 +993,7 @@ function readEntry() {
   if (k === 'site' || k === 'mcp') {
     const mcp = k === 'mcp';
     const username = line('username');
-    const password = $('password').value;
+    const password = $('password').value || originalMultilineSecret();
     if (!mcp && !username) return invalid($('username'), 'errUser') && null;
     if (!password) return invalid($('password'), mcp ? 'errKey' : 'errPass') && null;
     let url;
@@ -993,7 +1027,7 @@ function readEntry() {
       port = Number($('sysPort').value.trim());
       if (!Number.isInteger(port) || port < 1 || port > 65535) return invalid($('sysPort'), 'errPort') && null;
     }
-    const password = $('sysPass').value;
+    const password = $('sysPass').value || originalMultilineSecret();
     if (!password) return invalid($('sysPass'), 'errPass') && null;
     return Object.assign(entry, { sysType: st, host, port, username: st === 'wifi' ? '' : line('sysUser'), password, notes });
   }
@@ -1054,6 +1088,7 @@ async function onDelete() {
     deleteTimer = setTimeout(disarmDelete, 3000);
     return;
   }
+  disarmDelete();
   await saveEditor(vault.filter(e => e.id !== editing), 'deleted', 'deleteFailed');
 }
 
@@ -1423,7 +1458,25 @@ function sanitizeEntries(list) {
 }
 
 const ENTRY_FIELDS = ['platform', 'name', 'username', 'password', 'url', 'notes', 'authType', 'cardType', 'holder', 'number', 'expiry', 'cvv', 'pin', 'issuer', 'sysType', 'host', 'port', 'content'];
-const sameEntry = (a, b) => kindOf(a) === kindOf(b) && ENTRY_FIELDS.every(k => String(a[k] ?? '') === String(b[k] ?? ''));
+// Array encoding keeps embedded delimiters and empty fields unambiguous.
+const entrySignature = e => JSON.stringify([kindOf(e), ...ENTRY_FIELDS.map(k => String(e[k] ?? ''))]);
+
+function mergeEntries(existing, incoming) {
+  const next = [...existing];
+  const ids = new Set(existing.map(e => e.id));
+  const seen = new Set(existing.map(entrySignature));
+  for (const entry of incoming) {
+    const signature = entrySignature(entry);
+    if (seen.has(signature)) continue;
+    seen.add(signature);
+    let id = entry.id;
+    while (ids.has(id)) id = crypto.randomUUID();
+    next.push(id === entry.id ? entry : { ...entry, id });
+    ids.add(id);
+  }
+  return next;
+}
+
 let importArmTimer;
 function disarmImport() {
   clearTimeout(importArmTimer);
@@ -1470,13 +1523,9 @@ async function doImport(event) {
       ))) return toast(t('lossyBackup'), 'error');
       added = entries.length;
     } else {
-      next = [...vault];
-      for (const e of entries) {
-        const byId = next.find(x => x.id === e.id);
-        if (next.some(x => sameEntry(x, e))) { skipped++; continue; }
-        next.push(byId ? { ...e, id: crypto.randomUUID() } : e);
-        added++;
-      }
+      next = mergeEntries(vault, entries);
+      added = next.length - vault.length;
+      skipped = entries.length - added;
     }
     if (next.length > KS_MAX_ENTRIES) return toast(t('tooMany'), 'error');
     if (added > 0) {
@@ -1655,7 +1704,10 @@ $('settingsBtn').addEventListener('click', () => {
   if (canLeaveEditor('settingsView')) openSettings();
 });
 for (const event of ['input', 'click']) {
-  $('entryForm').addEventListener(event, () => { discardArmed = false; });
+  $('entryForm').addEventListener(event, () => {
+    discardArmed = false;
+    disarmDelete();
+  });
 }
 document.querySelectorAll('[data-back]').forEach(b => b.addEventListener('click', goBack));
 document.querySelectorAll('[data-go="changeView"]').forEach(b => b.addEventListener('click', openChange));
@@ -1700,6 +1752,7 @@ $('search').addEventListener('keydown', e => {
   $('list').querySelector('.pill')?.click();
 });
 document.querySelectorAll('#kindPicker [data-kind]').forEach(b => b.addEventListener('click', () => setKind(b.dataset.kind)));
+$('loginUrl').addEventListener('input', () => { suggestedUrl = false; });
 document.querySelectorAll('[data-auth]').forEach(b => b.addEventListener('click', () => setAuth(b.dataset.auth)));
 document.querySelectorAll('[data-gen]').forEach(b => b.addEventListener('click', () => {
   const input = $(b.dataset.gen);

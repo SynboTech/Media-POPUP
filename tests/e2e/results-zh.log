@@ -1,17 +1,17 @@
-# Media POPUP e2e run — 2026-12-24T20:49:11
+# Media POPUP e2e run — 2026-12-24T23:45:21
 # browser: Google Chrome for Testing 148.0.7778.96 · python 3.11.15
 
 ## vault_crypto.py (exit 0)
 extension loaded, id dpfcbfjmpjplmhmlplpdjdainibmnabo
 A title/lang: 媒体账户保险箱
-A setup ok in 0.23s
+A setup ok in 0.25s
 A stored: 3 {'m': 65536, 'name': 'argon2id', 'p': 4, 't': 3}
 A wrong pw -> unlockView | 主密码不正确，或保险箱数据已损坏
-A right pw -> vaultView entries 1 unlock 0.60s
+A right pw -> vaultView entries 1 unlock 0.50s
 A settings enc: Argon2id · AES-256
-B v1 -> view vaultView, toast "已升级为 Argon2id 加密", stored v3 {'m': 65536, 'name': 'argon2id', 'p': 4, 't': 3}, entries True, 0.80s
+B v1 -> view vaultView, toast "已升级为 Argon2id 加密", stored v3 {'m': 65536, 'name': 'argon2id', 'p': 4, 't': 3}, entries True, 0.58s
    re-unlock -> vaultView, toast "", n=2
-B v2 -> view vaultView, toast "已升级为 Argon2id 加密", stored v3 {'m': 65536, 'name': 'argon2id', 'p': 4, 't': 3}, entries True, 0.78s
+B v2 -> view vaultView, toast "已升级为 Argon2id 加密", stored v3 {'m': 65536, 'name': 'argon2id', 'p': 4, 't': 3}, entries True, 0.64s
    re-unlock -> vaultView, toast "", n=2
 REGRESSION migration used submitted password
 D tamper m changed (in bounds) -> unlockView
@@ -65,29 +65,29 @@ PASS  CAS stale save -> rejected:conflict \| storage unchanged: True \| view: un
 PASS  ^errors \[\]
 
 ## keystore.py (exit 0)
-EXPORT preview name: MediaPOPUP-keystore_2026-12-24_2049_46ba55.json | vaultId 46ba55 | Argon2id · AES-256
+EXPORT preview name: MediaPOPUP-keystore_2026-12-24_2345_43b67f.json | vaultId 43b67f | Argon2id · AES-256
 EXPORT wrong pw -> invalid: true | 当前主密码不正确
-EXPORT file: MediaPOPUP-keystore_2026-12-24_2049_46ba55.json | pattern ok: True | toast: 已导出 MediaPOPUP-keystore_2026-12-24_2049_46ba55.json
+EXPORT file: MediaPOPUP-keystore_2026-12-24_2345_43b67f.json | pattern ok: True | toast: 已导出 MediaPOPUP-keystore_2026-12-24_2345_43b67f.json
 EXPORT keys: ['format', 'formatVersion', 'app', 'appVersion', 'exportedAt', 'vaultId', 'vault'] | vault keys: ['version', 'kdf', 'salt', 'iv', 'data'] | plaintext leak: False
 EXPORT pw field cleared: True
 IMPORT popup mode: tab note visible True | form visible False
 TAB url: popup.html?mode=tab#import | html mode: tab
 TAB after unlock -> importView; form visible True | note hidden True
-IMPORT same file merge: ('导出于 2026年12月24日 20:49 · Media POPUP 1.7.4 · Argon2id · AES-256', '已导入 0 个账户，跳过 2 个重复项') | n= 2
+IMPORT same file merge: ('导出于 2026年12月24日 23:45 · Media POPUP 1.7.5 · Argon2id · AES-256', '已导入 0 个账户，跳过 2 个重复项') | n= 2
   other window after no-op merge: vaultView
-IMPORT other wrong pw: ('导出于 2026年12月24日 20:49 · Media POPUP 1.6.0 · Argon2id · AES-256', 'Keystore 主密码不正确，或文件已损坏') | invalid true
-IMPORT other merge: ('导出于 2026年12月24日 20:49 · Media POPUP 1.6.0 · Argon2id · AES-256', '已导入 1 个账户，跳过 1 个重复项') | n= 3 | view vaultView
+IMPORT other wrong pw: ('导出于 2026年12月24日 23:45 · Media POPUP 1.6.0 · Argon2id · AES-256', 'Keystore 主密码不正确，或文件已损坏') | invalid true
+IMPORT other merge: ('导出于 2026年12月24日 23:45 · Media POPUP 1.6.0 · Argon2id · AES-256', '已导入 1 个账户，跳过 1 个重复项') | n= 3 | view vaultView
   other window after real import: unlockView
 REPLACE 1 click: 再点一次，替换全部账户 | n= 3
 REPLACE 2 clicks: 已用文件中的 2 个账户替换 | n= 2 ['Northwind — Main', 'IG']
 BAD notjson: 这不是有效的 Media POPUP Keystore 文件
 BAD wrongformat: 这不是有效的 Media POPUP Keystore 文件
-BAD huge_m: 导出于 2026年12月24日 20:49 · Media POPUP 1.6.0 · Argon2id · AES-256 -> Keystore 主密码不正确，或文件已损坏
+BAD huge_m: 导出于 2026年12月24日 23:45 · Media POPUP 1.6.0 · Argon2id · AES-256 -> Keystore 主密码不正确，或文件已损坏
 BAD badb64: 这不是有效的 Media POPUP Keystore 文件 -> 请先选择 Keystore 文件
 BAD badversion: 这不是有效的 Media POPUP Keystore 文件
 BAD big: 文件超过 10 MB，无法导入
 SANITIZE toast: 已导入 3 个账户，跳过 0 个重复项；另有 5 个无效条目被忽略
-  kept: [{'id': 'x1', 'platform': 'X', 'name': 'ok', 'notes': 0, 'keys': ['id', 'kind', 'name', 'platform', 'username', 'password', 'url', 'notes', 'authType']}, {'id': 'cf2fc902-23f6-406b-a0b9-36f84e455350', 'platform': '其他', 'name': '<img src=x onerror=a…(28)', 'notes': 0, 'keys': ['id', 'kind', 'name', 'platform', 'username', 'password', 'url', 'notes', 'authType']}, {'id': 'x6', 'platform': 'X', 'name': 'NNNNNNNNNNNNNNNNNNNN…(80)', 'notes': 500, 'keys': ['id', 'kind', 'name', 'platform', 'username', 'password', 'url', 'notes', 'authType']}]
+  kept: [{'id': 'x1', 'platform': 'X', 'name': 'ok', 'notes': 0, 'keys': ['id', 'kind', 'name', 'platform', 'username', 'password', 'url', 'notes', 'authType']}, {'id': 'ab4da079-9f84-4773-afcd-95bc612a1589', 'platform': '其他', 'name': '<img src=x onerror=a…(28)', 'notes': 0, 'keys': ['id', 'kind', 'name', 'platform', 'username', 'password', 'url', 'notes', 'authType']}, {'id': 'x6', 'platform': 'X', 'name': 'NNNNNNNNNNNNNNNNNNNN…(80)', 'notes': 500, 'keys': ['id', 'kind', 'name', 'platform', 'username', 'password', 'url', 'notes', 'authType']}]
   polluted? False | img rendered as element? False
 REGRESSION merge retained originals
 REGRESSION partial replacement blocked
@@ -300,12 +300,28 @@ REGRESSION settings protected draft
 REGRESSION pending save froze editor
 REGRESSION lock cancelled pending permission
 REGRESSION lock and navigation cancelled export
+REGRESSION search excludes notes
+REGRESSION MCP default URL preserved
+REGRESSION multiline credentials round trip
+REGRESSION explicit secret replacement
+REGRESSION subtype field protection
+REGRESSION edits reset deletion
+REGRESSION nine grapheme minimum
+REGRESSION indexed merge 5000 6 ms
 PAGINATION rows: 100 | more: 显示更多（还有 4900 个） | after more: 200 | search hits: 1
-PERF 5000 entries: render 5 ms, search 7 ms, list nodes 2502
+PERF 5000 entries: render 2 ms, search 3 ms, list nodes 2502
 PERF fast: True
 HIGHLIGHT special case rows: 1
 errors []
 ### checks
+PASS  REGRESSION search excludes notes
+PASS  REGRESSION MCP default URL preserved
+PASS  REGRESSION multiline credentials round trip
+PASS  REGRESSION explicit secret replacement
+PASS  REGRESSION subtype field protection
+PASS  REGRESSION edits reset deletion
+PASS  REGRESSION nine grapheme minimum
+PASS  REGRESSION indexed merge 5000
 PASS  REGRESSION settings protected draft
 PASS  REGRESSION pending save froze editor
 PASS  REGRESSION lock cancelled pending permission
@@ -325,4 +341,4 @@ PASS  PERF fast: True
 PASS  HIGHLIGHT special case rows: 1
 PASS  ^errors \[\]
 
-# 121/121 checks passed
+# 129/129 checks passed

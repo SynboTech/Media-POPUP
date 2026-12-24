@@ -55,6 +55,15 @@ EXPECT = {
     r"AUTOFILL d: no-username-field not-submitted", r"AUTOFILL e: multiple-password-fields not-submitted",
     r"AUTOFILL f: unsafe-form not-submitted", r"AUTOFILL g: submitted submitted", r"AUTOFILL origin check: origin-mismatch"],
   'hardening.py': [
+    'REGRESSION search excludes notes',
+    'REGRESSION MCP default URL preserved',
+    'REGRESSION multiline credentials round trip',
+    'REGRESSION explicit secret replacement',
+    'REGRESSION subtype field protection',
+    'REGRESSION edits reset deletion',
+    'REGRESSION nine grapheme minimum',
+    'REGRESSION indexed merge 5000',
+
     'REGRESSION settings protected draft', 'REGRESSION pending save froze editor',
     'REGRESSION lock cancelled pending permission', 'REGRESSION lock and navigation cancelled export',
     r'CLEAN import host: "evil\.examplerm -rf ~" \| user: "rootwhoami" \| notes: "line1\\nline2"',

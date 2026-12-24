@@ -137,6 +137,99 @@ async def main():
       }""",action)
     print('REGRESSION lock and navigation cancelled export')
     await reopen()
+    # Exercise an actual replace import, followed by ordinary metadata edits.
+    await pg.evaluate("openImport()")
+    sample = dict(name="Demo", username="demo", password="a\r\nb\nc", notes="private-marker")
+    items = [
+      dict(sample, id="site", kind="site", platform="X", url="https://example.org/"),
+      dict(sample, id="mcp", kind="mcp", platform="MCP", url="https://x.com/i/flow/login", authType="bearer"),
+      dict(sample, id="server", kind="system", sysType="server", host="demo.example", port=22),
+      dict(id="card", kind="card", name="Sample", cardType="payment", number="4242424242424242", cvv="123", pin="1234"),
+    ]
+    backup = await pg.evaluate(CRAFT, ["file pass 1", items])
+    await pg.set_input_files('#ksFile', dict(name='test.json', mimeType='application/json', buffer=json.dumps(backup).encode()))
+    await waitfor('!!importFile')
+    await pg.fill('#importPw','file pass 1')
+    await pg.click('[data-import-mode=replace]')
+    await pg.click('#importBtn')
+    await pg.click('#importBtn')
+    await waitfor("currentView==='vaultView'")
+    assert await pg.evaluate("""()=> {
+      $('search').value='private-marker';
+      const hidden=visibleEntries().length===0;
+      $('search').value='demo.example';
+      const found=visibleEntries().length===1;
+      $('search').value='';
+      return hidden && found;
+    }""")
+    print('REGRESSION search excludes notes')
+    for item in items[:3]:
+      await pg.evaluate("id=>edit(vault.find(e=>e.id===id))", item['id'])
+      if item['id']=='mcp':
+        assert await pg.input_value('#loginUrl')==item['url']
+        print('REGRESSION MCP default URL preserved')
+      await pg.fill('#accountName',item['id']+' renamed')
+      await pg.click('#saveBtn')
+      await waitfor("currentView==='vaultView'")
+    assert await pg.evaluate("""async secret => {
+      const {entries}=await openVault('correct horse battery');
+      return entries.length===4 && entries.slice(0,3).every(e=>e.password===secret && e.name===e.id+' renamed');
+    }""",sample['password'])
+    print('REGRESSION multiline credentials round trip')
+    assert await pg.evaluate("""async()=>{
+      edit(vault[0]);
+      $('password').value='replacement';
+      await submitEntry(new Event('submit'));
+      return (await openVault('correct horse battery')).entries[0].password==='replacement';
+    }""")
+    print('REGRESSION explicit secret replacement')
+    assert await pg.evaluate("""async()=>{
+      edit(vault[2]); setSysType('wifi');
+      if(form.sysType!=='server')return false;
+      await submitEntry(new Event('submit'));
+      edit(vault[3]); setCardType('other');
+      if(form.cardType!=='payment')return false;
+      await submitEntry(new Event('submit'));
+      const {entries}=await openVault('correct horse battery');
+      const [, ,server,card]=entries;
+      if(server.port!==22 || server.username!=='demo'||card.cvv!=='123'||card.pin!=='1234')return false;
+      edit(card); $('cardCvv').value='';setCardType('other');
+      if(form.cardType!=='payment')return false;
+      $('cardPin').value='';setCardType('other');
+      if(form.cardType!=='other')return false;
+      edit(server); $('sysPort').value='';setSysType('wifi');
+      if(form.sysType!=='server')return false;
+      $('sysUser').value='';setSysType('wifi');
+      return form.sysType==='wifi';
+    }""")
+    print('REGRESSION subtype field protection')
+    await pg.evaluate("edit(vault[0])")
+    await pg.click('#deleteBtn')
+    assert await pg.evaluate("$('deleteBtn').classList.contains('armed')")
+    await pg.fill('#accountName','Revised')
+    assert not await pg.evaluate("$('deleteBtn').classList.contains('armed')")
+    await pg.click('#deleteBtn')
+    assert await pg.evaluate("currentView==='editorView' && $('deleteBtn').classList.contains('armed') && vault.length===4")
+    await pg.click('#deleteBtn')
+    await waitfor("currentView==='vaultView' && vault.length===3")
+    print('REGRESSION edits reset deletion')
+    assert await pg.evaluate("""()=>strength('abcabcabc').level>=2 && strength('aaaaaaaaa').level>=2
+      && strength('12345678').level===1 && strength('😀😁😂😃😄').params.n===4
+      && strength('👩‍💻'.repeat(8)).level===1 && strength('👩‍💻'.repeat(9)).level>=2""")
+    print('REGRESSION nine grapheme minimum')
+    elapsed=await pg.evaluate("""()=>{
+      const old=Array.from({length:5000},(_,i)=>({id:'n'+i,kind:'note',name:'Item '+i,content:'demo'}));
+      const incoming=old.map(e=>({...e})).reverse();
+      const start=performance.now();
+      const result=mergeEntries(old,incoming);
+      const ms=performance.now()-start;
+      const change={...old[0],content:'changed'};
+      const mixed=mergeEntries(old.slice(0,2),[change,{...change,id:'new'},old[1]]);
+      if(result.length!==5000 || mixed.length!==3 || new Set(mixed.map(e=>e.id)).size!==3 ||
+         mixed[2].content!=='changed' || mixed[0].content!=='demo')throw Error('merge');
+      return Math.round(ms);
+    }""")
+    print('REGRESSION indexed merge 5000', elapsed, 'ms')
     # ---- 分页与性能
     perf = await pg.evaluate("""() => {
       const v=[]; for (let i=0;i<5000;i++) v.push({id:'p'+i,kind:'system',sysType:'server',name:'Server '+i,host:'10.0.'+(i%255)+'.1',port:22,username:'root',password:'x'});

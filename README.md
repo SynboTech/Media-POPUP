@@ -63,13 +63,15 @@ Requires **Chrome or Edge 111+**. This development build is installed from sourc
 1. Download this repository and extract it, or clone it with `git clone https://github.com/SynboTech/Media-POPUP.git`.
 2. Open `chrome://extensions` in Chrome or `edge://extensions` in Edge.
 3. Turn on **Developer mode**, select **Load unpacked**, and choose the repository folder containing `manifest.json`.
-4. Pin **Media POPUP** to your toolbar, open it, and create a master password of at least nine characters.
+4. Pin **Media POPUP** to your toolbar, open it, and create a master password of at least nine characters. Each visible character counts once, including a combined emoji. Repetitive passwords trigger a warning. Choose a long, unique passphrase.
 5. Add a website account or an MCP service and try the search, copy, and open actions.
 
 ## Everyday use
 
 - Open an account card to see its URL and notes, or edit its saved details. Large vaults show 100 entries at a time; select **Show more** at the bottom for the rest.
 - If you go back from the editor with unsaved changes, you'll be asked to go back once more to discard them.
+- If an imported password or API key contains line breaks, leave its field blank to keep the original value. Enter a new value only to replace it.
+- Before switching card or system types, clear any fields the new type would hide. The editor highlights the field that needs attention.
 - Use the password generator when creating a website account. It generates a 20-character password.
 - Press `/` to focus search. Press `Esc` to clear search or return to the account list.
 - Open **Settings** to change your master password, review or revoke site access, set the auto-lock time (1, 5, 15 or 30 minutes), or pick a language and appearance. Each of these opens on its own page.

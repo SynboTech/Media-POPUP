@@ -1,17 +1,17 @@
-# Media POPUP e2e run — 2026-12-24T20:49:11
+# Media POPUP e2e run — 2026-12-24T23:45:21
 # browser: Google Chrome for Testing 148.0.7778.96 · python 3.11.15
 
 ## vault_crypto.py (exit 0)
 extension loaded, id dpfcbfjmpjplmhmlplpdjdainibmnabo
 A title/lang: Media POPUP
-A setup ok in 0.36s
+A setup ok in 0.25s
 A stored: 3 {'m': 65536, 'name': 'argon2id', 'p': 4, 't': 3}
 A wrong pw -> unlockView | Wrong master password, or the vault data is damaged
-A right pw -> vaultView entries 1 unlock 0.61s
+A right pw -> vaultView entries 1 unlock 0.50s
 A settings enc: Argon2id · AES-256
-B v1 -> view vaultView, toast "Upgraded to Argon2id encryption", stored v3 {'m': 65536, 'name': 'argon2id', 'p': 4, 't': 3}, entries True, 0.81s
+B v1 -> view vaultView, toast "Upgraded to Argon2id encryption", stored v3 {'m': 65536, 'name': 'argon2id', 'p': 4, 't': 3}, entries True, 0.58s
    re-unlock -> vaultView, toast "", n=2
-B v2 -> view vaultView, toast "Upgraded to Argon2id encryption", stored v3 {'m': 65536, 'name': 'argon2id', 'p': 4, 't': 3}, entries True, 0.76s
+B v2 -> view vaultView, toast "Upgraded to Argon2id encryption", stored v3 {'m': 65536, 'name': 'argon2id', 'p': 4, 't': 3}, entries True, 0.65s
    re-unlock -> vaultView, toast "", n=2
 REGRESSION migration used submitted password
 D tamper m changed (in bounds) -> unlockView
@@ -65,29 +65,29 @@ PASS  CAS stale save -> rejected:conflict \| storage unchanged: True \| view: un
 PASS  ^errors \[\]
 
 ## keystore.py (exit 0)
-EXPORT preview name: MediaPOPUP-keystore_2026-12-24_2049_add370.json | vaultId add370 | Argon2id · AES-256
+EXPORT preview name: MediaPOPUP-keystore_2026-12-24_2345_f5b7fa.json | vaultId f5b7fa | Argon2id · AES-256
 EXPORT wrong pw -> invalid: true | The current password is incorrect
-EXPORT file: MediaPOPUP-keystore_2026-12-24_2049_add370.json | pattern ok: True | toast: Exported MediaPOPUP-keystore_2026-12-24_2049_add370.json
+EXPORT file: MediaPOPUP-keystore_2026-12-24_2345_f5b7fa.json | pattern ok: True | toast: Exported MediaPOPUP-keystore_2026-12-24_2345_f5b7fa.json
 EXPORT keys: ['format', 'formatVersion', 'app', 'appVersion', 'exportedAt', 'vaultId', 'vault'] | vault keys: ['version', 'kdf', 'salt', 'iv', 'data'] | plaintext leak: False
 EXPORT pw field cleared: True
 IMPORT popup mode: tab note visible True | form visible False
 TAB url: popup.html?mode=tab#import | html mode: tab
 TAB after unlock -> importView; form visible True | note hidden True
-IMPORT same file merge: ('Exported Dec 24, 2026, 8:49 PM · Media POPUP 1.7.4 · Argon2id · AES-256', 'Import complete: 0 added, 2 skipped as duplicates') | n= 2
+IMPORT same file merge: ('Exported Dec 24, 2026, 11:45 PM · Media POPUP 1.7.5 · Argon2id · AES-256', 'Import complete: 0 added, 2 skipped as duplicates') | n= 2
   other window after no-op merge: vaultView
-IMPORT other wrong pw: ('Exported Dec 24, 2026, 8:49 PM · Media POPUP 1.6.0 · Argon2id · AES-256', 'Wrong keystore password, or the file is damaged') | invalid true
-IMPORT other merge: ('Exported Dec 24, 2026, 8:49 PM · Media POPUP 1.6.0 · Argon2id · AES-256', 'Import complete: 1 added, 1 skipped as duplicates') | n= 3 | view vaultView
+IMPORT other wrong pw: ('Exported Dec 24, 2026, 11:45 PM · Media POPUP 1.6.0 · Argon2id · AES-256', 'Wrong keystore password, or the file is damaged') | invalid true
+IMPORT other merge: ('Exported Dec 24, 2026, 11:45 PM · Media POPUP 1.6.0 · Argon2id · AES-256', 'Import complete: 1 added, 1 skipped as duplicates') | n= 3 | view vaultView
   other window after real import: unlockView
 REPLACE 1 click: Click again to replace all accounts | n= 3
 REPLACE 2 clicks: Vault replaced with the file’s accounts (2) | n= 2 ['Northwind — Main', 'IG']
 BAD notjson: This isn’t a valid Media POPUP keystore file
 BAD wrongformat: This isn’t a valid Media POPUP keystore file
-BAD huge_m: Exported Dec 24, 2026, 8:49 PM · Media POPUP 1.6.0 · Argon2id · AES-256 -> Wrong keystore password, or the file is damaged
+BAD huge_m: Exported Dec 24, 2026, 11:45 PM · Media POPUP 1.6.0 · Argon2id · AES-256 -> Wrong keystore password, or the file is damaged
 BAD badb64: This isn’t a valid Media POPUP keystore file -> Choose a keystore file first
 BAD badversion: This isn’t a valid Media POPUP keystore file
 BAD big: The file is larger than 10 MB
 SANITIZE toast: Import complete: 3 added, 0 skipped as duplicates; invalid entries ignored: 5
-  kept: [{'id': 'x1', 'platform': 'X', 'name': 'ok', 'notes': 0, 'keys': ['id', 'kind', 'name', 'platform', 'username', 'password', 'url', 'notes', 'authType']}, {'id': '719a7b67-fa0d-4b24-9a6b-070ffa4ca13c', 'platform': '其他', 'name': '<img src=x onerror=a…(28)', 'notes': 0, 'keys': ['id', 'kind', 'name', 'platform', 'username', 'password', 'url', 'notes', 'authType']}, {'id': 'x6', 'platform': 'X', 'name': 'NNNNNNNNNNNNNNNNNNNN…(80)', 'notes': 500, 'keys': ['id', 'kind', 'name', 'platform', 'username', 'password', 'url', 'notes', 'authType']}]
+  kept: [{'id': 'x1', 'platform': 'X', 'name': 'ok', 'notes': 0, 'keys': ['id', 'kind', 'name', 'platform', 'username', 'password', 'url', 'notes', 'authType']}, {'id': '200641cb-97d5-442e-a4f1-1cc45606ab01', 'platform': '其他', 'name': '<img src=x onerror=a…(28)', 'notes': 0, 'keys': ['id', 'kind', 'name', 'platform', 'username', 'password', 'url', 'notes', 'authType']}, {'id': 'x6', 'platform': 'X', 'name': 'NNNNNNNNNNNNNNNNNNNN…(80)', 'notes': 500, 'keys': ['id', 'kind', 'name', 'platform', 'username', 'password', 'url', 'notes', 'authType']}]
   polluted? False | img rendered as element? False
 REGRESSION merge retained originals
 REGRESSION partial replacement blocked
@@ -300,12 +300,28 @@ REGRESSION settings protected draft
 REGRESSION pending save froze editor
 REGRESSION lock cancelled pending permission
 REGRESSION lock and navigation cancelled export
+REGRESSION search excludes notes
+REGRESSION MCP default URL preserved
+REGRESSION multiline credentials round trip
+REGRESSION explicit secret replacement
+REGRESSION subtype field protection
+REGRESSION edits reset deletion
+REGRESSION nine grapheme minimum
+REGRESSION indexed merge 5000 6 ms
 PAGINATION rows: 100 | more: Show more (4900 left) | after more: 200 | search hits: 1
-PERF 5000 entries: render 5 ms, search 6 ms, list nodes 2502
+PERF 5000 entries: render 2 ms, search 3 ms, list nodes 2502
 PERF fast: True
 HIGHLIGHT special case rows: 1
 errors []
 ### checks
+PASS  REGRESSION search excludes notes
+PASS  REGRESSION MCP default URL preserved
+PASS  REGRESSION multiline credentials round trip
+PASS  REGRESSION explicit secret replacement
+PASS  REGRESSION subtype field protection
+PASS  REGRESSION edits reset deletion
+PASS  REGRESSION nine grapheme minimum
+PASS  REGRESSION indexed merge 5000
 PASS  REGRESSION settings protected draft
 PASS  REGRESSION pending save froze editor
 PASS  REGRESSION lock cancelled pending permission
@@ -325,4 +341,4 @@ PASS  PERF fast: True
 PASS  HIGHLIGHT special case rows: 1
 PASS  ^errors \[\]
 
-# 121/121 checks passed
+# 129/129 checks passed

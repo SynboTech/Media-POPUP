@@ -1,6 +1,14 @@
 # Security and functionality audit
 
-Media POPUP 1.7.4 builds on `6705fe2`. The review used synthetic data in Chrome for Testing 148 on macOS.
+Media POPUP 1.7.5 builds on `ddd69cc`. The review used synthetic data in Chrome for Testing 148 on macOS.
+
+## Changes in 1.7.5
+
+- Editing an imported site, MCP or system record preserves a multiline secret byte-for-byte when the replacement field is empty. The single-line editor offers an explicit replacement.
+- Card and system type changes stop if the new type would hide a populated field. Editing the form cancels pending deletion.
+- The editor distinguishes suggested login URLs from stored and manually entered URLs. Search excludes account notes across all entry types.
+- Creation and password changes require nine grapheme clusters. Repetition triggers advice only. Existing vaults still unlock with their original password.
+- Merge indexes IDs and ordered field values in separate sets. Exact duplicates are skipped even within the incoming batch. Reused IDs with different contents receive a fresh ID. Indexes stay local to one merge operation.
 
 ## Changes in 1.7.4
 
@@ -81,7 +89,7 @@ The following table describes the earlier changes. The stricter 1.7.2 rules abov
 
 - `node --check` on all scripts, and JSON parse of `manifest.json` and the three `_locales` files.
 - Static search: no `innerHTML`, `eval`, `new Function`, `fetch`, `XMLHttpRequest`, external messaging or `web_accessible_resources`.
-- Translations: 291 matching keys in Simplified Chinese, Traditional Chinese and English.
+- Translations: 293 matching keys in Simplified Chinese, Traditional Chinese and English.
 - `python tests/e2e/run_all.py`: See `tests/e2e/results.log` and `tests/e2e/results-zh.log` for the English and Simplified Chinese results. The scripts cover:
   - **Vault encryption** (`vault_crypto.py`): creation, wrong and correct passwords, v1 and v2 migration, tampering with each of the four KDF settings, master password change, and preservation of the original after forced migration failure.
   - **Windows and conflicts:** cross-window locking (`two_windows.py`) and refusal of a stale write (`write_conflict.py`).
@@ -90,6 +98,7 @@ The following table describes the earlier changes. The stricter 1.7.2 rules abov
   - **Entry types** (`item_types.py`): creating all five types, validation, list masking, search scope, copy actions, refused SSH commands for hostile hosts and usernames, details reveal, and editing a pre-1.7 entry.
   - **Import cleanup for the new types** (`item_types_import.py`).
   - **Autofill rules** (`autofill.py`): same-origin submit, no submit to a cross-origin form or a cross-origin `formaction`, a delayed login form, no guessing without a form, sign-up forms, and the origin check.
+  - **1.7.5 regressions** (`hardening.py`) cover the editor, search, master password length, and a 5,000-entry merge with a separate ID conflict check.
   - **1.7.1 hardening** (`hardening.py`): control-character and direction-override cleanup on import, display and copy; auto-hide and hide-on-collapse; the unsaved-changes guard; pagination; and timing at 5,000 entries.
 
 This is a source review with automated testing. It is not a penetration test or a formal cryptographic review.
